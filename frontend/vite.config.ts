@@ -7,9 +7,7 @@ export default defineConfig({
   plugins: [react(), tailwindcss()],
 
   resolve: {
-    alias: {
-      "@": path.resolve(__dirname, "src"),
-    },
+    alias: { "@": path.resolve(__dirname, "src") },
   },
 
   optimizeDeps: {
@@ -19,11 +17,7 @@ export default defineConfig({
 
   build: {
     rollupOptions: {
-      output: {
-        manualChunks: {
-          pdfjs: ["pdfjs-dist/build/pdf.worker.min.js"],
-        },
-      },
+      output: {},
     },
   },
 

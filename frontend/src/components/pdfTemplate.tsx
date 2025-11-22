@@ -1,20 +1,28 @@
 import React, { useState, useEffect } from "react";
+import type { ChangeEvent, FormEvent } from "react";
+
 import {
   uploadTemplate,
   getTemplates,
   deleteTemplate,
 } from "../api/templateApi";
 
+interface TemplateFile {
+  _id: string;
+  name: string;
+  fileUrl: string;
+}
+
 const PDFTemplate: React.FC = () => {
-  const [templates, setTemplates] = useState<any[]>([]);
+  const [templates, setTemplates] = useState<TemplateFile[]>([]);
   const [templateName, setTemplateName] = useState("");
   const [file, setFile] = useState<File | null>(null);
 
-  // Load templates
+  // Load templates from backend
   const loadTemplates = async () => {
     try {
-      const res = await getTemplates();
-      setTemplates(res.data.data);
+      const res = await getTemplates(); // { success, data }
+      setTemplates(res.data || []); // use only data array
     } catch (error) {
       console.error("Error loading templates:", error);
     }
@@ -24,9 +32,11 @@ const PDFTemplate: React.FC = () => {
     loadTemplates();
   }, []);
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  // Upload template
+  const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
-    if (!templateName || !file) {
+
+    if (!templateName.trim() || !file) {
       alert("Template name & PDF file required!");
       return;
     }
@@ -58,6 +68,10 @@ const PDFTemplate: React.FC = () => {
     }
   };
 
+  const handleFileChange = (e: ChangeEvent<HTMLInputElement>) => {
+    setFile(e.target.files?.[0] ?? null);
+  };
+
   return (
     <div className="min-h-screen bg-gray-50 flex flex-col">
       {/* Header */}
@@ -82,19 +96,24 @@ const PDFTemplate: React.FC = () => {
           <input
             type="file"
             accept=".pdf"
-            onChange={(e) => setFile(e.target.files?.[0] || null)}
+            onChange={handleFileChange}
             className="w-full border rounded-md p-3"
           />
 
-          <button className="px-6 py-3 bg-teal-600 text-white rounded-lg">
+          <button
+            type="submit"
+            className="px-6 py-3 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition"
+          >
             Upload
           </button>
         </form>
 
-        {/* Template Grid */}
+        {/* Templates Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6 mt-8 justify-items-center">
           {templates.map((template) => {
-            const pdfUrl = `http://localhost:5000${template.fileUrl}`;
+            const pdfUrl = template.fileUrl.startsWith("http")
+              ? template.fileUrl
+              : `http://localhost:5000${template.fileUrl}`;
 
             return (
               <div
@@ -103,7 +122,6 @@ const PDFTemplate: React.FC = () => {
                 style={{ width: 300 }}
                 onClick={() => window.open(pdfUrl, "_blank")}
               >
-                {/* Preview Box */}
                 <div
                   className="w-full bg-gray-100 flex items-center justify-center rounded-t-xl overflow-hidden"
                   style={{ height: 250 }}
@@ -115,19 +133,17 @@ const PDFTemplate: React.FC = () => {
                   />
                 </div>
 
-                {/* Template Name */}
                 <div className="p-4 text-center">
                   <h3 className="font-semibold truncate">{template.name}</h3>
                 </div>
 
-                {/* Delete Button */}
                 <div className="p-4 flex justify-center">
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
                       handleDelete(template._id);
                     }}
-                    className="px-4 py-2 bg-red-500 text-white rounded"
+                    className="px-4 py-2 bg-red-500 text-white rounded hover:bg-red-700"
                   >
                     Delete
                   </button>

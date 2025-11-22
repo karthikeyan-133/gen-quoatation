@@ -11,37 +11,47 @@ import {
   updateFinancialInvestment,
   assignExecutive,
   assignPDFTemplate,
+  updateTerms,
+  updateBankDetails,
 } from "../controller/quotationController.js";
 
 const router = express.Router();
 
-/* PAGE 1 */
+// PAGE 1
 router.get("/next-number", getNextQuotationNumber);
 
-/* CREATE */
+// CREATE
 router.post("/", createQuotation);
 
-/* READ */
+// READ ALL
 router.get("/", getAllQuotations);
+
+// READ ONE
 router.get("/:id", getQuotationById);
 
-/* PAGE 2 — CUSTOMER */
+// PAGE 2
 router.put("/:id/customer", updateCustomer);
 
-/* PAGE 3 — PRODUCTS */
+// PAGE 3
 router.put("/:id/product-services", updateProductServices);
 
-/* PAGE 4 — FINANCIAL */
-router.put("/:id/financial", updateFinancialInvestment);
+// PAGE 4
+router.put("/financial/:id", updateFinancialInvestment); // FIXED
 
-/* PAGE 5 — EXECUTIVE + PDF TEMPLATE */
+// PAGE 4B
+router.put("/:id/terms", updateTerms);
+
+// PAGE 4C
+router.put("/:id/bank-details", updateBankDetails);
+
+// PAGE 5
 router.put("/:id/executive", assignExecutive);
 router.put("/:id/pdf-template", assignPDFTemplate);
 
-/* FULL UPDATE (PAGE 6) */
-router.put("/:id", updateQuotation);
-
-/* DELETE */
+// DELETE
 router.delete("/:id", deleteQuotation);
+
+// MUST BE LAST
+router.put("/:id", updateQuotation);
 
 export default router;

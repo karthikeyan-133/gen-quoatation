@@ -1,19 +1,23 @@
 import React from "react";
 
+/* -----------------------------------------------------
+   TYPES
+------------------------------------------------------*/
+
 interface Customer {
   name: string;
   phone?: string;
   email?: string;
 }
 
-interface ProductService {
+export interface ProductService {
   category: string;
   description: string;
   timeline: string;
   delivery: string;
 }
 
-interface Executive {
+export interface Executive {
   name: string;
   designation?: string;
   email?: string;
@@ -21,7 +25,27 @@ interface Executive {
   department?: string;
 }
 
-interface FinalQuotationSummaryProps {
+interface FinancialSummary {
+  items?: number;
+  subtotal?: number;
+  tax?: number;
+  total?: number;
+}
+
+interface Terms {
+  payment?: string;
+  warranty?: string;
+  notes?: string;
+  additionalInfo?: string; // ⭐ Added
+}
+
+interface BankDetails {
+  bankName?: string;
+  accountNumber?: string;
+  ibanNumber?: string;
+}
+
+export interface FinalQuotationSummaryProps {
   quotationNumber: string;
   date: string;
   validUntil: string;
@@ -29,18 +53,14 @@ interface FinalQuotationSummaryProps {
   customer: Customer;
   productServices: ProductService[];
   executives?: Executive[];
-  financialSummary?: {
-    items?: number;
-    subtotal?: number;
-    tax?: number;
-    total?: number;
-  };
-  terms?: {
-    payment?: string;
-    warranty?: string;
-    notes?: string;
-  };
+  financialSummary?: FinancialSummary;
+  terms?: Terms;
+  bankDetails?: BankDetails; // ⭐ Added
 }
+
+/* -----------------------------------------------------
+   MINICARD COMPONENT
+------------------------------------------------------*/
 
 const MiniCard = ({
   title,
@@ -55,6 +75,10 @@ const MiniCard = ({
   </div>
 );
 
+/* -----------------------------------------------------
+   MAIN SUMMARY COMPONENT
+------------------------------------------------------*/
+
 const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
   quotationNumber,
   date,
@@ -64,9 +88,11 @@ const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
   productServices,
   executives,
   financialSummary,
+  terms,
+  bankDetails,
 }) => {
-  const ps = productServices?.[0];
-  const ex = executives?.[0];
+  const ps = productServices?.[0] || null;
+  const ex = executives?.[0] || null;
 
   const items = financialSummary?.items ?? 0;
   const subtotal = financialSummary?.subtotal ?? 0;
@@ -80,6 +106,7 @@ const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
       </h1>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
+        {/* QUOTATION INFO */}
         <MiniCard title="Quotation Info">
           <p>Number: {quotationNumber}</p>
           <p>Date: {date}</p>
@@ -87,32 +114,60 @@ const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
           <p>Valid Until: {validUntil}</p>
         </MiniCard>
 
+        {/* CUSTOMER DETAILS */}
         <MiniCard title="Customer Details">
-          <p>Name: {customer.name}</p>
-          <p>Phone: {customer.phone || "-"}</p>
-          <p>Email: {customer.email || "-"}</p>
+          <p>Name: {customer?.name}</p>
+          <p>Phone: {customer?.phone || "-"}</p>
+          <p>Email: {customer?.email || "-"}</p>
         </MiniCard>
 
-        <MiniCard title="Product Category">
+        {/* PRODUCT DETAILS */}
+        <MiniCard title="Product / Service">
           <p>Category: {ps?.category || "-"}</p>
           <p>Description: {ps?.description || "-"}</p>
           <p>Timeline: {ps?.timeline || "-"}</p>
           <p>Delivery: {ps?.delivery || "-"}</p>
         </MiniCard>
 
+        {/* FINANCIAL SUMMARY */}
         <MiniCard title="Financial Summary">
           <p>Items: {items}</p>
           <p>Subtotal: ₹{subtotal.toFixed(2)}</p>
           <p>Tax: ₹{tax.toFixed(2)}</p>
-          <p>Total: ₹{total.toFixed(2)}</p>
+          <p>
+            Total: <b>₹{total.toFixed(2)}</b>
+          </p>
         </MiniCard>
 
+        {/* EXECUTIVE INFO */}
         <MiniCard title="Executive">
           <p>Name: {ex?.name || "Not Assigned"}</p>
           <p>Position: {ex?.designation || "-"}</p>
           <p>Email: {ex?.email || "-"}</p>
           <p>Phone: {ex?.phone || "-"}</p>
           <p>Department: {ex?.department || "-"}</p>
+        </MiniCard>
+
+        {/* TERMS & CONDITIONS */}
+        <MiniCard title="Terms & Conditions">
+          <p>Payment: {terms?.payment || "-"}</p>
+          <p>Warranty: {terms?.warranty || "-"}</p>
+          <p>Notes: {terms?.notes || "-"}</p>
+          <p>
+            Additional Info:{" "}
+            {terms?.additionalInfo ? (
+              <span>{terms.additionalInfo}</span>
+            ) : (
+              <span>-</span>
+            )}
+          </p>
+        </MiniCard>
+
+        {/* ⭐ BANK DETAILS (NEW) */}
+        <MiniCard title="Bank Details">
+          <p>Bank Name: {bankDetails?.bankName || "-"}</p>
+          <p>Account No: {bankDetails?.accountNumber || "-"}</p>
+          <p>IBAN: {bankDetails?.ibanNumber || "-"}</p>
         </MiniCard>
       </div>
     </div>

@@ -1,9 +1,7 @@
 // models/quotation.js
 import mongoose from "mongoose";
 
-/* ----------------------------------------------------
-   FINANCIAL LINE ITEM
----------------------------------------------------- */
+/* FINANCIAL LINE ITEM */
 const itemSchema = new mongoose.Schema({
   item: { type: String, required: true },
   quantity: { type: Number, required: true, min: 1 },
@@ -12,19 +10,15 @@ const itemSchema = new mongoose.Schema({
   total: { type: Number, default: 0 },
 });
 
-/* ----------------------------------------------------
-   PRODUCT / SERVICE
----------------------------------------------------- */
+/* PRODUCT / SERVICES */
 const productServiceSchema = new mongoose.Schema({
   category: { type: String, required: true },
-  description: { type: String },
-  timeline: { type: String },
+  description: String,
+  timeline: String,
   delivery: { type: String, default: "Standard Delivery" },
 });
 
-/* ----------------------------------------------------
-   EXECUTIVE
----------------------------------------------------- */
+/* EXECUTIVE */
 const executiveSchema = new mongoose.Schema({
   name: { type: String, required: true },
   designation: String,
@@ -33,18 +27,21 @@ const executiveSchema = new mongoose.Schema({
   department: String,
 });
 
-/* ----------------------------------------------------
-   PDF TEMPLATE
----------------------------------------------------- */
-const pdfTemplateSchema = new mongoose.Schema({
-  name: { type: String, required: true },
-  fileName: { type: String, required: true },
-  fileUrl: { type: String, required: true },
+/* BANK DETAILS */
+const bankDetailsSchema = new mongoose.Schema({
+  bankName: { type: String, default: "RAK Bank" },
+  accountNumber: { type: String, default: "0192060557001" },
+  ibanNumber: { type: String, default: "AE800400 000192060 557001" },
 });
 
-/* ----------------------------------------------------
-   MAIN QUOTATION
----------------------------------------------------- */
+/* STORED PDF TEMPLATE */
+const pdfTemplateSchema = new mongoose.Schema({
+  name: String,
+  fileName: String,
+  fileUrl: String,
+});
+
+/* MAIN QUOTATION SCHEMA */
 const quotationSchema = new mongoose.Schema(
   {
     quotationNumber: { type: String, required: true, unique: true },
@@ -57,9 +54,6 @@ const quotationSchema = new mongoose.Schema(
       default: "Draft",
     },
 
-    currentQuotationNumber: { type: Number, default: 0 },
-
-    /* CUSTOMER INFO */
     customer: {
       name: { type: String, required: true },
       address: { type: String, required: true },
@@ -72,13 +66,13 @@ const quotationSchema = new mongoose.Schema(
       },
     },
 
-    /* QUOTATION SECTIONS */
     productServices: { type: [productServiceSchema], default: [] },
     executives: { type: [executiveSchema], default: [] },
+
     pdfTemplate: { type: pdfTemplateSchema, default: null },
+
     financialInvestment: { type: [itemSchema], default: [] },
 
-    /* SUMMARY */
     financialSummary: {
       items: Number,
       subtotal: Number,
@@ -89,25 +83,25 @@ const quotationSchema = new mongoose.Schema(
     terms: {
       payment: { type: String, default: "Net 30" },
       warranty: { type: String, default: "1 year" },
-      notes: { type: String, default: "" },
+      notes: String,
+      additionalInfo: String,
     },
+
+    bankDetails: { type: bankDetailsSchema, default: () => ({}) },
   },
   { timestamps: true }
 );
 
-/* ----------------------------------------------------
-   CALCULATE SUMMARY
----------------------------------------------------- */
+/* AUTO CALCULATE SUMMARY */
 quotationSchema.methods.recalculateFinancialSummary = function () {
   let subtotal = 0;
   let tax = 0;
 
   this.financialInvestment.forEach((item) => {
-    const itemSubtotal =
-      (Number(item.quantity) || 0) * (Number(item.rate) || 0);
+    const itemSubtotal = Number(item.quantity) * Number(item.rate);
     const itemTax = Number(item.tax) || 0;
 
-    item.total = Number(itemSubtotal + itemTax);
+    item.total = itemSubtotal + itemTax;
 
     subtotal += itemSubtotal;
     tax += itemTax;
@@ -121,9 +115,6 @@ quotationSchema.methods.recalculateFinancialSummary = function () {
   };
 };
 
-/* ----------------------------------------------------
-   AUTO-RECALCULATE BEFORE SAVE
----------------------------------------------------- */
 quotationSchema.pre("save", function (next) {
   this.recalculateFinancialSummary();
   next();

@@ -1,11 +1,18 @@
-// src/components/PDFEditor.tsx
+// src/components/pdfEditor.tsx
+import type {
+  FC,
+  DragEvent as ReactDragEvent,
+  PointerEvent as ReactPointerEvent,
+} from "react";
 import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { PDFDocument, StandardFonts, rgb, PDFFont } from "pdf-lib";
-import * as pdfjsLib from "pdfjs-dist/legacy/build/pdf";
-import "pdfjs-dist/legacy/build/pdf.worker";
+import { Document, Page, pdfjs } from "react-pdf";
 
-const FALLBACK_FILE = "/mnt/data/e55b476c-9ff5-4f16-9618-124804840023.png";
+pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
+
+const FALLBACK_FILE =
+  "http://localhost:5000/uploads/templates/Techzon_Quotation_1763720884394.pdf";
 
 const DEFAULT_TABLE_W = 760;
 const DEFAULT_TABLE_H = 280;
@@ -31,20 +38,28 @@ type PlacedItem = {
   height: number;
 };
 
-type PageCanvas = {
+type PageMeta = {
   pageNumber: number;
   width: number;
   height: number;
+  originalWidth: number;
+  originalHeight: number;
   scale: number;
-  canvasRef: React.RefObject<HTMLCanvasElement>;
 };
 
-const PDFEditor: React.FC = () => {
+const PDFEditor: FC = () => {
   const { state } = useLocation();
-  const fileUrl: string = (state as any)?.fileUrl || FALLBACK_FILE;
+  const rawFileUrl: string = (state as any)?.fileUrl || FALLBACK_FILE;
+  // Normalize fileUrl: accept both "/uploads/..." and "http://..."
+  const fileUrl =
+    rawFileUrl.startsWith("http://") || rawFileUrl.startsWith("https://")
+      ? rawFileUrl
+      : `http://localhost:5000${rawFileUrl}`;
+
   const quotation: any = (state as any)?.quotation || {};
 
-  const [pageCanvases, setPageCanvases] = useState<PageCanvas[]>([]);
+  const [numPages, setNumPages] = useState<number>(0);
+  const [pageMetas, setPageMetas] = useState<PageMeta[]>([]);
   const [placed, setPlaced] = useState<PlacedItem[]>([]);
   const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
 
@@ -57,50 +72,28 @@ const PDFEditor: React.FC = () => {
     visible: false,
   });
 
-  const draggingRef = useRef<any>(null);
-  const tableDragRef = useRef<any>(null);
-  const tableResizeRef = useRef<any>(null);
+  const draggingRef = useRef<{
+    idx: number;
+    page: number;
+    offsetX: number;
+    offsetY: number;
+  } | null>(null);
 
-  // ---------------- LOAD PDF ----------------
-  useEffect(() => {
-    const loadPDF = async () => {
-      try {
-        const loadingTask = pdfjsLib.getDocument(fileUrl);
-        const pdf = await loadingTask.promise;
+  const tableDragRef = useRef<{ offsetX: number; offsetY: number } | null>(
+    null
+  );
+  const tableResizeRef = useRef<{
+    handle: string;
+    startX: number;
+    startY: number;
+    startW: number;
+    startH: number;
+    startXpos: number;
+    startYpos: number;
+  } | null>(null);
 
-        const refs: PageCanvas[] = [];
-        const scale = 1.25; // Keep a nice preview scale, but remember it
-
-        for (let i = 1; i <= pdf.numPages; i++) {
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale });
-          const ref = React.createRef<HTMLCanvasElement>();
-          refs.push({
-            pageNumber: i,
-            width: viewport.width,
-            height: viewport.height,
-            scale,
-            canvasRef: ref,
-          });
-
-          setTimeout(async () => {
-            const canvas = ref.current;
-            if (!canvas) return;
-            canvas.width = viewport.width;
-            canvas.height = viewport.height;
-            const ctx = canvas.getContext("2d")!;
-            await page.render({ canvasContext: ctx, viewport }).promise;
-          }, 20);
-        }
-
-        setPageCanvases(refs);
-      } catch (err) {
-        console.error("PDF load failed", err);
-      }
-    };
-
-    loadPDF();
-  }, [fileUrl]);
+  // Containers for each PDF page (wrapper div, not canvas)
+  const pageContainersRef = useRef<Record<number, HTMLDivElement | null>>({});
 
   // ---------------- FIELDS ----------------
   const fields = [
@@ -114,13 +107,18 @@ const PDFEditor: React.FC = () => {
       label: "Quotation Date",
       text: quotation.quotationDate?.slice(0, 10),
     },
-    { key: "status", label: "Status", text: quotation.status },
     {
       key: "validUntil",
       label: "Valid Until",
       text: quotation.validUntil?.slice(0, 10),
     },
+    {
+      key: "status",
+      label: "Status",
+      text: quotation.status,
+    },
 
+    // ---- CUSTOMER ----
     {
       key: "customerName",
       label: "Customer Name",
@@ -131,16 +129,8 @@ const PDFEditor: React.FC = () => {
       label: "Billing Address",
       text: quotation.customer?.address,
     },
-    {
-      key: "customerPhone",
-      label: "Phone Number",
-      text: quotation.customer?.phone,
-    },
-    {
-      key: "customerEmail",
-      label: "Email Address",
-      text: quotation.customer?.email,
-    },
+    { key: "customerPhone", label: "Phone", text: quotation.customer?.phone },
+    { key: "customerEmail", label: "Email", text: quotation.customer?.email },
 
     {
       key: "contactPerson",
@@ -153,6 +143,7 @@ const PDFEditor: React.FC = () => {
       text: quotation.customer?.contactPerson?.designation,
     },
 
+    // ---- PRODUCT / SERVICE ----
     {
       key: "productCategory",
       label: "Product Category",
@@ -174,12 +165,14 @@ const PDFEditor: React.FC = () => {
       text: quotation.productServices?.[0]?.delivery,
     },
 
+    // ---- FINANCIAL ----
     {
       key: "financialTable",
       label: "Financial Investment Table",
       text: "[Drag Table]",
     },
 
+    // ---- EXECUTIVE ----
     {
       key: "executive",
       label: "Executive",
@@ -192,10 +185,11 @@ Phone: ${quotation.executives[0].phone}`
         : "—",
     },
 
+    // ---- TERMS ----
     {
       key: "specialTerms",
       label: "Special Terms",
-      text: quotation.terms?.special,
+      text: quotation.terms?.notes,
     },
     {
       key: "paymentTerms",
@@ -207,31 +201,52 @@ Phone: ${quotation.executives[0].phone}`
       label: "Warranty Period",
       text: quotation.terms?.warranty,
     },
+
+    // ---- BANK DETAILS ----
+    {
+      key: "bankName",
+      label: "Bank Name",
+      text: quotation.bankDetails?.bankName,
+    },
+    {
+      key: "accountNumber",
+      label: "Account Number",
+      text: quotation.bankDetails?.accountNumber,
+    },
+    {
+      key: "ibanNumber",
+      label: "IBAN Number",
+      text: quotation.bankDetails?.ibanNumber,
+    },
   ];
 
+
   // ---------------- DRAG START ----------------
-  const onFieldDragStart = (e: React.DragEvent, f: any) => {
+  const onFieldDragStart = (e: ReactDragEvent<HTMLDivElement>, f: any) => {
     e.dataTransfer.setData("fieldKey", f.key);
   };
 
-  // ---------------- DROP TO PDF ----------------
-  const onDropToCanvas = (
-    e: React.DragEvent,
-    page: number,
-    canvas: HTMLCanvasElement
+  // ---------------- DROP TO PAGE WRAPPER ----------------
+  const onDropToPage = (
+    e: ReactDragEvent<HTMLDivElement>,
+    pageNumber: number
   ) => {
+    e.preventDefault();
     const key = e.dataTransfer.getData("fieldKey");
     const field = fields.find((f) => f.key === key);
     if (!field) return;
 
-    const rect = canvas.getBoundingClientRect();
+    const container = pageContainersRef.current[pageNumber];
+    if (!container) return;
+
+    const rect = container.getBoundingClientRect();
     const x = e.clientX - rect.left;
     const y = e.clientY - rect.top;
 
     if (key === "financialTable") {
-      setTableBlock((tb) => ({
-        ...tb,
-        page,
+      setTableBlock((prev) => ({
+        ...prev,
+        page: pageNumber,
         x,
         y,
         visible: true,
@@ -246,7 +261,7 @@ Phone: ${quotation.executives[0].phone}`
       display: `${field.label}: ${field.text}`,
       x,
       y,
-      page,
+      page: pageNumber,
       fontFamily: "Helvetica",
       fontSize: 14,
       color: "#000000",
@@ -258,64 +273,70 @@ Phone: ${quotation.executives[0].phone}`
       height: 32,
     };
 
-    setPlaced((prev) => [...prev, newItem]);
-    setSelectedIndex(placed.length);
+    setPlaced((prev) => {
+      const next = [...prev, newItem];
+      setSelectedIndex(next.length - 1);
+      return next;
+    });
   };
 
-  // ---------------- DRAG SELECTED FIELD ----------------
+  // ---------------- DRAG PLACED ITEM ----------------
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (!draggingRef.current) return;
 
-      const { idx, offsetX, offsetY } = draggingRef.current;
-      const item = placed[idx];
-      const pageObj = pageCanvases.find((p) => p.pageNumber === item.page);
-      const rect = pageObj?.canvasRef.current?.getBoundingClientRect();
-      if (!rect) return;
+      const { idx, offsetX, offsetY, page } = draggingRef.current;
+      const container = pageContainersRef.current[page];
+      if (!container) return;
 
+      const rect = container.getBoundingClientRect();
       const x = e.clientX - rect.left - offsetX;
       const y = e.clientY - rect.top - offsetY;
 
-      setPlaced((prev) =>
-        prev.map((it, i) => (i === idx ? { ...it, x, y } : it))
-      );
+      setPlaced((prev) => prev.map((p, i) => (i === idx ? { ...p, x, y } : p)));
     };
 
-    const up = () => {
+    const stop = () => {
       draggingRef.current = null;
     };
 
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", stop);
 
     return () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", stop);
     };
-  }, [placed, pageCanvases]);
+  }, []);
 
-  const startPlacedDrag = (ev: React.PointerEvent, idx: number) => {
-    const rect = (ev.currentTarget as HTMLDivElement).getBoundingClientRect();
+  const startPlacedDrag = (
+    ev: ReactPointerEvent<HTMLDivElement>,
+    index: number
+  ) => {
+    const rect = ev.currentTarget.getBoundingClientRect();
+    const item = placed[index];
+
     draggingRef.current = {
-      idx,
+      idx: index,
+      page: item.page,
       offsetX: ev.clientX - rect.left,
       offsetY: ev.clientY - rect.top,
     };
-    setSelectedIndex(idx);
+
+    setSelectedIndex(index);
   };
 
-  // ---------------- RESIZE / DRAG TABLE (WITH CROSS-PAGE SUPPORT) ----------------
+  // ---------------- TABLE MOVE + RESIZE ----------------
   useEffect(() => {
     const move = (e: PointerEvent) => {
       if (tableDragRef.current) {
         const { offsetX, offsetY } = tableDragRef.current;
 
-        // While dragging, keep using current page
         setTableBlock((tb) => {
-          const canvasObj = pageCanvases.find((p) => p.pageNumber === tb.page);
-          const rect = canvasObj?.canvasRef.current?.getBoundingClientRect();
-          if (!rect) return tb;
+          const container = pageContainersRef.current[tb.page];
+          if (!container) return tb;
 
+          const rect = container.getBoundingClientRect();
           const x = e.clientX - rect.left - offsetX;
           const y = e.clientY - rect.top - offsetY;
 
@@ -329,36 +350,35 @@ Phone: ${quotation.executives[0].phone}`
         const dy = e.clientY - r.startY;
 
         setTableBlock((tb) => {
-          let w = r.startW;
-          let h = r.startH;
-          let x = r.startXpos;
-          let y = r.startYpos;
+          let { width, height, x, y } = tb;
 
-          if (r.handle.includes("right")) w = r.startW + dx;
+          if (r.handle.includes("right")) width = r.startW + dx;
           if (r.handle.includes("left")) {
-            w = r.startW - dx;
+            width = r.startW - dx;
             x = r.startXpos + dx;
           }
-          if (r.handle.includes("bottom")) h = r.startH + dy;
+          if (r.handle.includes("bottom")) height = r.startH + dy;
           if (r.handle.includes("top")) {
-            h = r.startH - dy;
+            height = r.startH - dy;
             y = r.startYpos + dy;
           }
 
-          return { ...tb, x, y, width: w, height: h };
+          return { ...tb, width, height, x, y };
         });
       }
     };
 
-    const up = (e: PointerEvent) => {
-      // When drag ends, detect if we moved to another page
+    const stop = (e: PointerEvent) => {
       if (tableDragRef.current) {
         const { offsetX, offsetY } = tableDragRef.current;
 
-        for (const p of pageCanvases) {
-          const rect = p.canvasRef.current?.getBoundingClientRect();
-          if (!rect) continue;
+        // Snap to whichever page wrapper we end on
+        for (const pageKey of Object.keys(pageContainersRef.current)) {
+          const pageNum = Number(pageKey);
+          const container = pageContainersRef.current[pageNum];
+          if (!container) continue;
 
+          const rect = container.getBoundingClientRect();
           const inside =
             e.clientX >= rect.left &&
             e.clientX <= rect.right &&
@@ -371,7 +391,7 @@ Phone: ${quotation.executives[0].phone}`
 
             setTableBlock((tb) => ({
               ...tb,
-              page: p.pageNumber,
+              page: pageNum,
               x,
               y,
             }));
@@ -385,23 +405,26 @@ Phone: ${quotation.executives[0].phone}`
     };
 
     window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", up);
+    window.addEventListener("pointerup", stop);
 
     return () => {
       window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", up);
+      window.removeEventListener("pointerup", stop);
     };
-  }, [pageCanvases]);
+  }, []);
 
-  const startTableDrag = (ev: React.PointerEvent) => {
-    const rect = (ev.currentTarget as HTMLDivElement).getBoundingClientRect();
+  const startTableDrag = (ev: ReactPointerEvent<HTMLDivElement>) => {
+    const rect = ev.currentTarget.getBoundingClientRect();
     tableDragRef.current = {
       offsetX: ev.clientX - rect.left,
       offsetY: ev.clientY - rect.top,
     };
   };
 
-  const startTableResize = (ev: React.PointerEvent, handle: string) => {
+  const startTableResize = (
+    ev: ReactPointerEvent<HTMLDivElement>,
+    handle: string
+  ) => {
     ev.stopPropagation();
     tableResizeRef.current = {
       handle,
@@ -414,7 +437,21 @@ Phone: ${quotation.executives[0].phone}`
     };
   };
 
-  // ---------------- FONT PICKER ----------------
+  // ---------------- PAGE META (from react-pdf Page) ----------------
+  const handlePageRenderSuccess = (pageNumber: number) => (page: any) => {
+    const { width, height, originalWidth, originalHeight } = page;
+    const scale = width / originalWidth;
+
+    setPageMetas((prev) => {
+      const filtered = prev.filter((p) => p.pageNumber !== pageNumber);
+      return [
+        ...filtered,
+        { pageNumber, width, height, originalWidth, originalHeight, scale },
+      ].sort((a, b) => a.pageNumber - b.pageNumber);
+    });
+  };
+
+  // ---------------- EXPORT PDF ----------------
   const hexToRgb = (hex: string) => {
     const h = hex.replace("#", "");
     const bigint = parseInt(h, 16);
@@ -449,13 +486,12 @@ Phone: ${quotation.executives[0].phone}`
     return fonts.courier;
   };
 
-  // ---------------- EXPORT PDF ----------------
   const downloadPDF = async () => {
     const res = await fetch(fileUrl);
     const bytes = await res.arrayBuffer();
     const pdfDoc = await PDFDocument.load(bytes);
 
-    // fonts
+    // embed fonts
     const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
     const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
     const helveticaItalic = await pdfDoc.embedFont(
@@ -494,11 +530,11 @@ Phone: ${quotation.executives[0].phone}`
       courierBoldItalic,
     };
 
-    // draw fields with PAGE SCALE CORRECTION
+    // draw all fields
     placed.forEach((item) => {
       const page = pdfDoc.getPage(item.page - 1);
-      const pageMeta = pageCanvases.find((p) => p.pageNumber === item.page);
-      const scale = pageMeta?.scale || 1;
+      const meta = pageMetas.find((p) => p.pageNumber === item.page);
+      const scale = meta?.scale || 1;
 
       const color = hexToRgb(item.color);
       const font = pickFont(item.fontFamily, item.bold, item.italic, fonts);
@@ -515,199 +551,66 @@ Phone: ${quotation.executives[0].phone}`
       });
 
       if (item.underline) {
-        const width = font.widthOfTextAtSize(item.display, item.fontSize);
+        const w = font.widthOfTextAtSize(item.display, item.fontSize);
         page.drawLine({
           start: { x, y: y - 2 },
-          end: { x: x + width, y: y - 2 },
+          end: { x: x + w, y: y - 2 },
           thickness: 0.5,
           color: rgb(color.r, color.g, color.b),
         });
       }
     });
 
-    // draw table
-    if (tableBlock.visible) {
-      const page = pdfDoc.getPage(tableBlock.page - 1);
-      const pageMeta = pageCanvases.find(
-        (p) => p.pageNumber === tableBlock.page
-      );
-      const scale = pageMeta?.scale || 1;
+    // TODO: draw table into PDF using tableBlock if you want
 
-      const items = quotation.financialInvestment || [];
+    const finalBytes = await pdfDoc.save();
+    const safeBytes = Array.from(finalBytes);
 
-      let startX = tableBlock.x / scale;
-      let startY = page.getHeight() - tableBlock.y / scale;
+    const blob = new Blob([new Uint8Array(safeBytes)], {
+      type: "application/pdf",
+    });
 
-      const pageWidth = page.getWidth();
-      const marginRight = 20;
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(blob);
+    link.download = "Quotation.pdf";
+    link.click();
+  };
 
-      // clamp X inside page
-      if (startX < 10) startX = 10;
-      if (startX > pageWidth - 60) startX = pageWidth - 60;
-
-      // clamp width so it doesn't go outside page
-      const maxTableWidth = pageWidth - startX - marginRight;
-      const tableWidth =
-        tableBlock.width / scale > maxTableWidth
-          ? maxTableWidth
-          : tableBlock.width / scale;
-
-      const padding = 8;
-      const headerH = 32;
-
-      // Header bar
-      page.drawRectangle({
-        x: startX,
-        y: startY - headerH,
-        width: tableWidth,
-        height: headerH,
-        color: rgb(0.1, 0.6, 0.8),
-      });
-
-      page.drawText("Financial Investment", {
-        x: startX + 8,
-        y: startY - 22,
-        size: 14,
-        font: helvetica,
-        color: rgb(1, 1, 1),
-      });
-
-      let rowY = startY - headerH - padding;
-      const rowH = 22;
-      const headers = ["Sl.No", "Particulars", "Qty", "Rate", "Tax", "Total"];
-      const colW = tableWidth / headers.length;
-
-      // header row
-      headers.forEach((h, i) => {
-        page.drawRectangle({
-          x: startX + colW * i,
-          y: rowY - rowH,
-          width: colW,
-          height: rowH,
-          color: rgb(0.2, 0.7, 0.9),
-        });
-
-        page.drawText(h, {
-          x: startX + colW * i + 6,
-          y: rowY - rowH + 7,
-          size: 9,
-          font: helvetica,
-          color: rgb(1, 1, 1),
-        });
-      });
-
-      rowY -= rowH;
-
-      // data rows
-      let grandTotal = 0;
-      items.forEach((it: any, idx: number) => {
-        const totalValue = Number(it.total) || 0;
-        grandTotal += totalValue;
-
-        const row = [
-          idx + 1,
-          it.item || it.description,
-          it.quantity,
-          it.rate,
-          it.tax,
-          it.total,
-        ];
-
-        row.forEach((v: any, i: number) => {
-          page.drawText(String(v ?? ""), {
-            x: startX + colW * i + 6,
-            y: rowY - rowH + 8,
-            size: 9,
-            font: helvetica,
-            color: rgb(0, 0, 0),
-          });
-        });
-
-        rowY -= rowH;
-      });
-
-      // TOTAL ROW
-      page.drawRectangle({
-        x: startX,
-        y: rowY - rowH,
-        width: tableWidth,
-        height: rowH,
-        color: rgb(0.9, 0.98, 1),
-      });
-
-      const labelColIndex = headers.length - 2; // second last column
-      const totalColIndex = headers.length - 1; // last column
-
-      page.drawText("Total", {
-        x: startX + colW * labelColIndex + 6,
-        y: rowY - rowH + 8,
-        size: 9,
-        font: helveticaBold,
-        color: rgb(0, 0, 0),
-      });
-
-      page.drawText(String(grandTotal.toFixed(2)), {
-        x: startX + colW * totalColIndex + 6,
-        y: rowY - rowH + 8,
-        size: 9,
-        font: helveticaBold,
-        color: rgb(0, 0, 0),
-      });
-    }
-
-  const finalBytes = await pdfDoc.save();
-  const blob = new Blob([finalBytes], { type: "application/pdf" });
-
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = "Quotation.pdf";
-  link.click();
-};
-
-  const selected = selectedIndex !== null ? placed[selectedIndex] : null;
+  const selectedItem =
+    selectedIndex !== null ? placed[selectedIndex] : undefined;
 
   // ---------------- UI ----------------
   return (
     <div className="h-screen w-full bg-slate-100 flex flex-col">
-      {/* MAIN HEADER */}
+      {/* Header */}
       <div className="px-8 pt-6 pb-3">
         <div className="bg-white px-6 py-3 rounded-2xl border shadow-sm flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="h-9 w-9 flex items-center justify-center rounded-full bg-emerald-200 text-emerald-700 font-bold text-sm">
+            <div className="h-9 w-9 bg-emerald-200 rounded-full flex items-center justify-center text-emerald-700 font-bold">
               Q
             </div>
             <div>
               <div className="text-sm font-semibold">Quotation PDF Editor</div>
-              <div className="text-[11px] text-slate-500">
-                Drag fields onto the PDF and customize your layout
+              <div className="text-xs text-slate-500">
+                Drag fields onto the PDF
               </div>
             </div>
           </div>
 
           <button
             onClick={downloadPDF}
-            className="bg-emerald-600 text-white px-4 py-2 rounded-full text-sm hover:bg-emerald-700"
+            className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-full text-sm"
           >
             Export PDF
           </button>
         </div>
       </div>
 
-      {/* TOP TOOLBAR (CANVA STYLE, STICKY) */}
-      {selected && (
-        <div
-          className="
-            w-full
-            sticky top-0 z-40
-            bg-white
-            border-b
-            shadow-sm
-            px-8 py-2
-            flex items-center gap-4 text-sm
-          "
-        >
+      {/* Toolbar */}
+      {selectedItem && (
+        <div className="sticky top-0 bg-white z-40 border-b shadow-sm px-8 py-2 flex gap-4 text-sm">
           <select
-            value={selected.fontFamily}
+            value={selectedItem.fontFamily}
             onChange={(e) =>
               setPlaced((prev) =>
                 prev.map((it, i) =>
@@ -734,12 +637,12 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className="px-2 py-1 bg-slate-200 rounded"
+            className="bg-slate-200 px-2 py-1 rounded"
           >
             -
           </button>
 
-          <span className="text-xs">{selected.fontSize}px</span>
+          <span>{selectedItem.fontSize}px</span>
 
           <button
             onClick={() =>
@@ -751,11 +654,12 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className="px-2 py-1 bg-slate-200 rounded"
+            className="bg-slate-200 px-2 py-1 rounded"
           >
             +
           </button>
 
+          {/* Bold */}
           <button
             onClick={() =>
               setPlaced((prev) =>
@@ -764,13 +668,14 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className={`px-2 py-1 border rounded font-bold ${
-              selected.bold ? "bg-emerald-200" : "bg-slate-100"
+            className={`border px-2 py-1 rounded font-bold ${
+              selectedItem.bold ? "bg-emerald-200" : "bg-slate-100"
             }`}
           >
             B
           </button>
 
+          {/* Italic */}
           <button
             onClick={() =>
               setPlaced((prev) =>
@@ -779,13 +684,14 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className={`px-2 py-1 border rounded italic ${
-              selected.italic ? "bg-emerald-200" : "bg-slate-100"
+            className={`border px-2 py-1 rounded italic ${
+              selectedItem.italic ? "bg-emerald-200" : "bg-slate-100"
             }`}
           >
             I
           </button>
 
+          {/* Underline */}
           <button
             onClick={() =>
               setPlaced((prev) =>
@@ -794,16 +700,17 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className={`px-2 py-1 border rounded underline ${
-              selected.underline ? "bg-emerald-200" : "bg-slate-100"
+            className={`border px-2 py-1 rounded underline ${
+              selectedItem.underline ? "bg-emerald-200" : "bg-slate-100"
             }`}
           >
             U
           </button>
 
+          {/* Font Color */}
           <input
             type="color"
-            value={selected.color}
+            value={selectedItem.color}
             onChange={(e) =>
               setPlaced((prev) =>
                 prev.map((it, i) =>
@@ -814,12 +721,13 @@ Phone: ${quotation.executives[0].phone}`
             className="w-7 h-7 border rounded"
           />
 
+          {/* Background */}
           <input
             type="color"
             value={
-              selected.background === "transparent"
+              selectedItem.background === "transparent"
                 ? "#ffffff"
-                : selected.background
+                : selectedItem.background
             }
             onChange={(e) =>
               setPlaced((prev) =>
@@ -833,7 +741,7 @@ Phone: ${quotation.executives[0].phone}`
             className="w-7 h-7 border rounded"
           />
 
-          {/* REMOVE BG BUTTON */}
+          {/* Remove BG */}
           <button
             onClick={() =>
               setPlaced((prev) =>
@@ -844,31 +752,31 @@ Phone: ${quotation.executives[0].phone}`
                 )
               )
             }
-            className="px-3 py-1 text-xs border rounded bg-slate-100 hover:bg-slate-200"
+            className="px-3 py-1 border rounded text-xs bg-slate-100 hover:bg-slate-200"
           >
             Remove BG
           </button>
 
+          {/* Delete */}
           <button
-            onClick={() =>
-              setPlaced((prev) => prev.filter((_, i) => i !== selectedIndex))
-            }
-            className="px-3 py-1 bg-red-500 text-white rounded text-xs"
+            onClick={() => {
+              setPlaced((prev) => prev.filter((_, i) => i !== selectedIndex));
+              setSelectedIndex(null);
+            }}
+            className="bg-red-500 text-white px-3 py-1 rounded text-xs"
           >
             Delete
           </button>
         </div>
       )}
 
-      <div className="border-b border-slate-300 mx-8 mb-3" />
+      <div className="border-b mx-8 mb-3" />
 
       {/* MAIN LAYOUT */}
-      <div className="flex-1 min-h-0 flex gap-5 px-8 pb-8 overflow-hidden">
+      <div className="flex-1 flex gap-5 px-8 pb-8 overflow-hidden">
         {/* LEFT PANEL */}
         <aside className="w-[320px] bg-white border rounded-2xl shadow-sm p-5 overflow-auto">
-          <h3 className="font-semibold mb-3 text-slate-700">
-            Available Fields
-          </h3>
+          <h3 className="font-semibold mb-3">Available Fields</h3>
 
           <div className="grid grid-cols-3 gap-3">
             {fields.map((f) => (
@@ -876,13 +784,15 @@ Phone: ${quotation.executives[0].phone}`
                 key={f.key}
                 draggable
                 onDragStart={(e) => onFieldDragStart(e, f)}
-                className={`p-3 border rounded-xl text-center cursor-move shadow-sm hover:shadow-md transition text-[11px] ${
-                  f.key === "financialTable"
-                    ? "bg-amber-50 border-amber-300"
-                    : "bg-white border-slate-200 hover:bg-emerald-50"
-                }`}
+                className={`p-3 border rounded-xl shadow-sm text-center cursor-move text-[11px]
+                  ${
+                    f.key === "financialTable"
+                      ? "bg-amber-50 border-amber-300"
+                      : "bg-white border-slate-200 hover:bg-emerald-50"
+                  }
+                `}
               >
-                <div className="text-[11px] font-semibold">{f.label}</div>
+                <div className="font-semibold">{f.label}</div>
                 <div
                   className={`text-[10px] text-slate-500 mt-1 ${
                     f.key === "executive" ? "" : "truncate"
@@ -901,345 +811,215 @@ Phone: ${quotation.executives[0].phone}`
         </aside>
 
         {/* CENTER PDF AREA */}
-        <main className="flex-1 min-h-0 flex justify-center overflow-y-auto">
+        <main className="flex-1 flex justify-center overflow-y-auto">
           <div className="flex flex-col items-center gap-10 w-full">
-            {pageCanvases.map(({ pageNumber, width, height, canvasRef }) => (
-              <div
-                key={pageNumber}
-                className="relative bg-white border shadow-xl rounded-xl p-3 mx-auto"
-                onDragOver={(e) => e.preventDefault()}
-                onDrop={(e) =>
-                  canvasRef.current &&
-                  onDropToCanvas(e, pageNumber, canvasRef.current)
-                }
-              >
-                <div className="absolute -top-4 left-4 bg-slate-900 text-white text-[11px] px-2 py-1 rounded-full shadow">
-                  Page {pageNumber}
+            <Document
+              file={fileUrl}
+              loading={<div className="text-slate-600">Loading PDF…</div>}
+              error={
+                <div className="text-red-500 text-sm mt-4">
+                  Failed to load PDF
                 </div>
+              }
+              onLoadSuccess={({ numPages }) => setNumPages(numPages)}
+            >
+              {Array.from({ length: numPages }, (_, index) => {
+                const pageNumber = index + 1;
 
-                <canvas
-                  ref={canvasRef}
-                  width={width}
-                  height={height}
-                  className="rounded-lg block"
-                />
-
-                {/* PLACED FIELDS */}
-                {placed
-                  .map((it, idx) => ({ it, idx }))
-                  .filter(({ it }) => it.page === pageNumber)
-                  .map(({ it, idx }) => (
-                    <div
-                      key={idx}
-                      onPointerDown={(e) => startPlacedDrag(e, idx)}
-                      onClick={() => setSelectedIndex(idx)}
-                      style={{
-                        position: "absolute",
-                        top: it.y,
-                        left: it.x,
-                        maxWidth: it.width,
-                        minHeight: it.height,
-                        padding: "6px 10px",
-                        cursor: "move",
-                        border:
-                          selectedIndex === idx
-                            ? "2px solid #14b8a6"
-                            : "1px solid rgba(148,163,184,0.8)",
-                        borderRadius: 8,
-                        background:
-                          it.background === "transparent"
-                            ? "transparent"
-                            : it.background,
-                        fontFamily: it.fontFamily,
-                        fontSize: it.fontSize,
-                        fontWeight: it.bold ? "700" : "400",
-                        fontStyle: it.italic ? "italic" : "normal",
-                        textDecoration: it.underline ? "underline" : "none",
-                        boxShadow:
-                          selectedIndex === idx
-                            ? "0 0 0 2px rgba(20,184,166,0.35)"
-                            : "0 2px 8px rgba(0,0,0,0.1)",
-                        overflow: "hidden",
-                        whiteSpace: "pre-wrap",
-                        wordBreak: "break-word",
-                        zIndex: 15,
-                        lineHeight: 1.3,
-                      }}
-                    >
-                      {it.display}
-                    </div>
-                  ))}
-
-                {/* TABLE BLOCK */}
-                {tableBlock.visible && tableBlock.page === pageNumber && (
+                return (
                   <div
-                    onPointerDown={(e) => {
-                      const h = (e.target as HTMLElement).dataset?.handle;
-                      if (!h) startTableDrag(e);
+                    key={pageNumber}
+                    ref={(el) => {
+                      pageContainersRef.current[pageNumber] = el;
                     }}
-                    style={{
-                      position: "absolute",
-                      left: tableBlock.x,
-                      top: tableBlock.y,
-                      width: tableBlock.width,
-                      height: tableBlock.height,
-                      background: "rgba(240,253,250,0.65)",
-                      border: "2px dashed #14b8a6",
-                      borderRadius: 12,
-                      zIndex: 20,
-                    }}
+                    className="relative bg-white border shadow-xl rounded-xl p-3 mx-auto"
+                    onDragOver={(e) => e.preventDefault()}
+                    onDrop={(e) => onDropToPage(e, pageNumber)}
                   >
-                    {/* HEADER */}
-                    <div className="px-3 py-1 bg-teal-100 text-teal-800 text-[11px] font-semibold border-b">
-                      Financial Table — drag to move, resize from edges
+                    {/* Page Badge */}
+                    <div className="absolute -top-4 left-4 bg-slate-900 text-white text-[11px] px-2 py-1 rounded-full shadow">
+                      Page {pageNumber}
                     </div>
 
-                    {/* TABLE PREVIEW */}
-                    <div
-                      className="overflow-auto p-2 bg-white"
-                      style={{
-                        height: tableBlock.height - 32,
-                      }}
-                    >
-                      <table
+                    <Page
+                      pageNumber={pageNumber}
+                      renderAnnotationLayer={false}
+                      renderTextLayer={false}
+                      onRenderSuccess={handlePageRenderSuccess(pageNumber)}
+                    />
+
+                    {/* Placed Fields */}
+                    {placed
+                      .map((it, i) => ({ it, i }))
+                      .filter(({ it }) => it.page === pageNumber)
+                      .map(({ it, i }) => (
+                        <div
+                          key={i}
+                          onPointerDown={(e) => startPlacedDrag(e, i)}
+                          onClick={() => setSelectedIndex(i)}
+                          style={{
+                            position: "absolute",
+                            top: it.y,
+                            left: it.x,
+                            maxWidth: it.width,
+                            minHeight: it.height,
+                            padding: "6px 10px",
+                            cursor: "move",
+                            border:
+                              selectedIndex === i
+                                ? "2px solid #14b8a6"
+                                : "1px solid rgba(148,163,184,0.8)",
+                            borderRadius: 8,
+                            background:
+                              it.background === "transparent"
+                                ? "transparent"
+                                : it.background,
+                            fontFamily: it.fontFamily,
+                            fontSize: it.fontSize,
+                            fontWeight: it.bold ? "700" : "400",
+                            fontStyle: it.italic ? "italic" : "normal",
+                            textDecoration: it.underline ? "underline" : "none",
+                            whiteSpace: "pre-wrap",
+                            wordBreak: "break-word",
+                            zIndex: 15,
+                            lineHeight: 1.3,
+                          }}
+                        >
+                          {it.display}
+                        </div>
+                      ))}
+
+                    {/* TABLE BLOCK */}
+                    {tableBlock.visible && tableBlock.page === pageNumber && (
+                      <div
+                        onPointerDown={(e) => {
+                          const target = e.target as HTMLElement;
+                          const handle = (target as any).dataset?.handle;
+                          if (!handle) startTableDrag(e);
+                        }}
                         style={{
-                          width: "100%",
-                          borderCollapse: "collapse",
-                          fontSize: 11,
+                          position: "absolute",
+                          left: tableBlock.x,
+                          top: tableBlock.y,
+                          width: tableBlock.width,
+                          height: tableBlock.height,
+                          background: "rgba(240,253,250,0.65)",
+                          border: "2px dashed #14b8a6",
+                          borderRadius: 12,
+                          zIndex: 20,
                         }}
                       >
-                        <thead>
-                          <tr style={{ background: "#0ea5e9", color: "white" }}>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Sl.No
-                            </th>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Particulars
-                            </th>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Qty
-                            </th>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Rate
-                            </th>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Tax
-                            </th>
-                            <th
-                              style={{
-                                border: "1px solid #ccc",
-                                padding: "4px",
-                              }}
-                            >
-                              Total
-                            </th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {(quotation.financialInvestment || []).map(
-                            (item: any, index: number) => (
-                              <tr key={index}>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {index + 1}
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {item.item || item.description}
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {item.quantity}
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {item.rate}
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {item.tax}
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                  }}
-                                >
-                                  {item.total}
-                                </td>
-                              </tr>
-                            )
-                          )}
+                        {/* Table header */}
+                        <div className="px-3 py-1 bg-teal-100 text-teal-800 text-[11px] font-semibold border-b">
+                          Financial Table — drag & resize
+                        </div>
 
-                          {/* TOTAL ROW IN PREVIEW */}
-                          {Array.isArray(quotation.financialInvestment) &&
-                            quotation.financialInvestment.length > 0 && (
-                              <tr>
-                                <td
-                                  colSpan={5}
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                    textAlign: "right",
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  Total
-                                </td>
-                                <td
-                                  style={{
-                                    border: "1px solid #ddd",
-                                    padding: "4px",
-                                    fontWeight: 600,
-                                  }}
-                                >
-                                  {quotation.financialInvestment
-                                    .reduce(
-                                      (sum: number, it: any) =>
-                                        sum + (Number(it.total) || 0),
-                                      0
-                                    )
-                                    .toFixed(2)}
-                                </td>
-                              </tr>
-                            )}
-                        </tbody>
-                      </table>
-                    </div>
-
-                    {/* HANDLES */}
-                    {[
-                      "top-left",
-                      "top",
-                      "top-right",
-                      "right",
-                      "bottom-right",
-                      "bottom",
-                      "bottom-left",
-                      "left",
-                    ].map((h) => {
-                      const style: any = {
-                        position: "absolute",
-                        width: 12,
-                        height: 12,
-                        background: "#fff",
-                        border: "1px solid #0d9488",
-                        borderRadius: 6,
-                      };
-
-                      if (h === "top-left")
-                        Object.assign(style, {
-                          left: -6,
-                          top: -6,
-                          cursor: "nwse-resize",
-                        });
-                      if (h === "top")
-                        Object.assign(style, {
-                          top: -6,
-                          left: "50%",
-                          transform: "translateX(-50%)",
-                          cursor: "ns-resize",
-                        });
-                      if (h === "top-right")
-                        Object.assign(style, {
-                          right: -6,
-                          top: -6,
-                          cursor: "nesw-resize",
-                        });
-                      if (h === "right")
-                        Object.assign(style, {
-                          right: -6,
-                          top: "50%",
-                          transform: "translateY(-50%)",
-                          cursor: "ew-resize",
-                        });
-                      if (h === "bottom-right")
-                        Object.assign(style, {
-                          right: -6,
-                          bottom: -6,
-                          cursor: "nwse-resize",
-                        });
-                      if (h === "bottom")
-                        Object.assign(style, {
-                          bottom: -6,
-                          left: "50%",
-                          transform: "translateX(-50%)",
-                          cursor: "ns-resize",
-                        });
-                      if (h === "bottom-left")
-                        Object.assign(style, {
-                          left: -6,
-                          bottom: -6,
-                          cursor: "nesw-resize",
-                        });
-                      if (h === "left")
-                        Object.assign(style, {
-                          left: -6,
-                          top: "50%",
-                          transform: "translateY(-50%)",
-                          cursor: "ew-resize",
-                        });
-
-                      return (
+                        {/* Table Preview */}
                         <div
-                          key={h}
-                          data-handle={h}
-                          onPointerDown={(e) => startTableResize(e, h)}
-                          style={style}
-                        ></div>
-                      );
-                    })}
-                  </div>
-                )}
-              </div>
-            ))}
+                          className="overflow-auto p-2 bg-white"
+                          style={{ height: tableBlock.height - 32 }}
+                        >
+                          {/* Put your table preview here if needed */}
+                        </div>
 
-            {pageCanvases.length === 0 && (
+                        {/* Resize Handles */}
+                        {[
+                          "top-left",
+                          "top",
+                          "top-right",
+                          "right",
+                          "bottom-right",
+                          "bottom",
+                          "bottom-left",
+                          "left",
+                        ].map((h) => {
+                          const style: React.CSSProperties = {
+                            position: "absolute",
+                            width: 12,
+                            height: 12,
+                            background: "#fff",
+                            border: "1px solid #0d9488",
+                            borderRadius: 6,
+                          };
+
+                          if (h === "top-left") {
+                            Object.assign(style, {
+                              top: -6,
+                              left: -6,
+                              cursor: "nwse-resize",
+                            });
+                          }
+                          if (h === "top") {
+                            Object.assign(style, {
+                              top: -6,
+                              left: "50%",
+                              transform: "translateX(-50%)",
+                              cursor: "ns-resize",
+                            });
+                          }
+                          if (h === "top-right") {
+                            Object.assign(style, {
+                              top: -6,
+                              right: -6,
+                              cursor: "nesw-resize",
+                            });
+                          }
+                          if (h === "right") {
+                            Object.assign(style, {
+                              top: "50%",
+                              right: -6,
+                              transform: "translateY(-50%)",
+                              cursor: "ew-resize",
+                            });
+                          }
+                          if (h === "bottom-right") {
+                            Object.assign(style, {
+                              bottom: -6,
+                              right: -6,
+                              cursor: "nwse-resize",
+                            });
+                          }
+                          if (h === "bottom") {
+                            Object.assign(style, {
+                              bottom: -6,
+                              left: "50%",
+                              transform: "translateX(-50%)",
+                              cursor: "ns-resize",
+                            });
+                          }
+                          if (h === "bottom-left") {
+                            Object.assign(style, {
+                              bottom: -6,
+                              left: -6,
+                              cursor: "nesw-resize",
+                            });
+                          }
+                          if (h === "left") {
+                            Object.assign(style, {
+                              top: "50%",
+                              left: -6,
+                              transform: "translateY(-50%)",
+                              cursor: "ew-resize",
+                            });
+                          }
+
+                          return (
+                            <div
+                              key={h}
+                              style={style}
+                              data-handle={h}
+                              onPointerDown={(e) => startTableResize(e, h)}
+                            />
+                          );
+                        })}
+                      </div>
+                    )}
+                  </div>
+                );
+              })}
+            </Document>
+
+            {numPages === 0 && (
               <div className="text-slate-600">Loading PDF…</div>
             )}
           </div>

@@ -6,7 +6,7 @@ export default function AppHeader() {
   const [open, setOpen] = useState(false);
 
   const linkClasses = (isActive: boolean) =>
-    `hover:text-gray-300 ${isActive ? "text-teal-400 font-semibold" : ""}`;
+    `hover:text-gray-300 ${isActive ? "text-teal-300 font-semibold" : ""}`;
 
   return (
     <header className="bg-teal-700 text-white shadow">
@@ -18,38 +18,55 @@ export default function AppHeader() {
           Quotation Generator
         </NavLink>
 
+        {/* DESKTOP MENU */}
         <nav className="hidden md:flex space-x-8 text-sm font-medium">
           <NavLink to="/" className={({ isActive }) => linkClasses(isActive)}>
             Create Quotation
           </NavLink>
+
           <NavLink
             to="/executives"
             className={({ isActive }) => linkClasses(isActive)}
           >
             Create Executives
           </NavLink>
+
           <NavLink
             to="/pdf-template"
             className={({ isActive }) => linkClasses(isActive)}
           >
             PDF Template
-          </NavLink>{" "}
+          </NavLink>
+
           <NavLink
             to="/quotation-details"
             className={({ isActive }) => linkClasses(isActive)}
           >
-           All Quotations
+            All Quotations
           </NavLink>
         </nav>
 
+        {/* MOBILE MENU TOGGLE */}
         <button className="md:hidden" onClick={() => setOpen(!open)}>
           {open ? <X size={26} /> : <Menu size={26} />}
         </button>
       </div>
 
+      {/* MOBILE MENU */}
       {open && (
         <div className="md:hidden bg-teal-800 text-white px-6 pb-4 space-y-3">
-          {/* FIXED PATH */}
+          <NavLink
+            to="/"
+            className={({ isActive }) =>
+              `block py-2 border-b border-teal-600 ${
+                isActive ? "text-teal-300 font-semibold" : ""
+              }`
+            }
+            onClick={() => setOpen(false)}
+          >
+            Create Quotation
+          </NavLink>
+
           <NavLink
             to="/executives"
             className={({ isActive }) =>
@@ -62,15 +79,26 @@ export default function AppHeader() {
             Create Executives
           </NavLink>
 
-          {/* FIXED PATH */}
           <NavLink
             to="/pdf-template"
+            className={({ isActive }) =>
+              `block py-2 border-b border-teal-600 ${
+                isActive ? "text-teal-300 font-semibold" : ""
+              }`
+            }
+            onClick={() => setOpen(false)}
+          >
+            PDF Template
+          </NavLink>
+
+          <NavLink
+            to="/quotation-details"
             className={({ isActive }) =>
               `block py-2 ${isActive ? "text-teal-300 font-semibold" : ""}`
             }
             onClick={() => setOpen(false)}
           >
-            PDF Template
+            All Quotations
           </NavLink>
         </div>
       )}

@@ -1,18 +1,17 @@
 import Quotation from "../models/quotation.js";
 
-/* PAGE 1 */
+/* PAGE 1: NEXT NUMBER */
 export const getNextQuotationNumber = async (req, res) => {
   try {
     const count = await Quotation.countDocuments();
     const nextNumber = `QT-${String(count + 1).padStart(5, "0")}`;
-
     res.json({ quotationNumber: nextNumber });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-/* CREATE */
+/* CREATE QUOTATION */
 export const createQuotation = async (req, res) => {
   try {
     const quotation = await Quotation.create(req.body);
@@ -22,25 +21,44 @@ export const createQuotation = async (req, res) => {
   }
 };
 
-/* READ */
+/* READ ALL */
 export const getAllQuotations = async (req, res) => {
-  const quotations = await Quotation.find();
-  res.json({ success: true, data: quotations });
+  try {
+    const quotations = await Quotation.find().sort({ createdAt: -1 });
+    res.json({ success: true, data: quotations });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
 };
 
+/* READ BY ID */
 export const getQuotationById = async (req, res) => {
-  const quotation = await Quotation.findById(req.params.id);
-  res.json({ success: true, data: quotation });
+  try {
+    const quotation = await Quotation.findById(req.params.id);
+    if (!quotation)
+      return res
+        .status(404)
+        .json({ success: false, message: "Quotation not found" });
+
+    res.json({ success: true, data: quotation });
+  } catch (err) {
+    res.status(400).json({ success: false, message: "Invalid ID" });
+  }
 };
 
-/* PAGE 2 */
+/* UPDATE CUSTOMER */
 export const updateCustomer = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
       { customer: req.body.customer },
-      { new: true }
+      { new: true, runValidators: true }
     );
+
+    if (!quotation)
+      return res
+        .status(404)
+        .json({ success: false, message: "Quotation not found" });
 
     res.json({ success: true, data: quotation });
   } catch (err) {
@@ -48,38 +66,107 @@ export const updateCustomer = async (req, res) => {
   }
 };
 
-/* PAGE 3 */
+/* UPDATE PRODUCT SERVICES */
 export const updateProductServices = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
       { productServices: req.body.productServices },
+      { new: true, runValidators: true }
+    );
+
+    if (!quotation)
+      return res
+        .status(404)
+        .json({ success: false, message: "Quotation not found" });
+
+    res.json({ success: true, data: quotation });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+};
+
+/* ------------------------------------------------------
+   UPDATED FINANCIAL INVESTMENT — 100% FIXED
+------------------------------------------------------- */
+export const updateFinancialInvestment = async (req, res) => {
+  try {
+    const items = req.body.financialInvestment;
+
+    if (!Array.isArray(items)) {
+      return res.status(400).json({
+        success: false,
+        message: "financialInvestment must be an array",
+      });
+    }
+
+    // Validate items
+    for (let i of items) {
+      if (!i.item) return res.status(400).json({ message: "Item required" });
+      if (isNaN(i.quantity) || i.quantity <= 0)
+        return res.status(400).json({ message: "Invalid quantity" });
+      if (isNaN(i.rate) || i.rate < 0)
+        return res.status(400).json({ message: "Invalid rate" });
+      if (isNaN(i.tax)) i.tax = 0;
+    }
+
+    const quotation = await Quotation.findById(req.params.id);
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
+    quotation.financialInvestment = items;
+
+    await quotation.save(); // Auto recalculates summary
+
+    res.json({
+      success: true,
+      message: "Financial Investment updated",
+      data: quotation,
+    });
+  } catch (err) {
+    console.error("FINANCIAL UPDATE ERROR:", err);
+    res.status(500).json({ message: err.message });
+  }
+};
+
+
+/* UPDATE TERMS */
+export const updateTerms = async (req, res) => {
+  try {
+    const quotation = await Quotation.findByIdAndUpdate(
+      req.params.id,
+      { terms: req.body },
       { new: true }
     );
 
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
     res.json({ success: true, data: quotation });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({ message: err.message });
   }
 };
 
-/* PAGE 4 */
-export const updateFinancialInvestment = async (req, res) => {
+/* BANK DETAILS */
+export const updateBankDetails = async (req, res) => {
   try {
-    const quotation = await Quotation.findById(req.params.id);
+    const quotation = await Quotation.findByIdAndUpdate(
+      req.params.id,
+      { bankDetails: req.body },
+      { new: true }
+    );
 
-    quotation.financialInvestment = req.body.financialInvestment;
-    quotation.financialSummary = req.body.financialSummary;
-
-    await quotation.save();
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
 
     res.json({ success: true, data: quotation });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({ message: err.message });
   }
 };
 
-/* PAGE 5 */
+/* EXECUTIVE ASSIGN */
 export const assignExecutive = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
@@ -88,36 +175,78 @@ export const assignExecutive = async (req, res) => {
       { new: true }
     );
 
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
     res.json({ success: true, data: quotation });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    res.status(500).json({ message: err.message });
   }
 };
 
+/* PDF TEMPLATE */
 export const assignPDFTemplate = async (req, res) => {
   try {
+    const t = req.body.pdfTemplate;
+
+    if (!t || !t.fileUrl) {
+      return res.status(400).json({ message: "fileUrl missing" });
+    }
+
+    const fullUrl = t.fileUrl.startsWith("http")
+      ? t.fileUrl
+      : `http://localhost:5000${t.fileUrl}`;
+
+    const payload = {
+      name: t.name,
+      fileName: t.fileName || fullUrl.split("/").pop(),
+      fileUrl: fullUrl,
+    };
+
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
-      { pdfTemplate: req.body.pdfTemplate },
+      { pdfTemplate: payload },
       { new: true }
     );
 
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
     res.json({ success: true, data: quotation });
   } catch (err) {
-    res.status(500).json({ success: false, message: err.message });
+    console.error("PDF TEMPLATE ERROR:", err);
+    res.status(500).json({ message: "Failed to update PDF template" });
   }
 };
 
 /* FULL UPDATE */
 export const updateQuotation = async (req, res) => {
-  const quotation = await Quotation.findByIdAndUpdate(req.params.id, req.body, {
-    new: true,
-  });
-  res.json({ success: true, data: quotation });
+  try {
+    const quotation = await Quotation.findByIdAndUpdate(
+      req.params.id,
+      req.body,
+      { new: true }
+    );
+
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
+    res.json({ success: true, data: quotation });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
 };
 
 /* DELETE */
 export const deleteQuotation = async (req, res) => {
-  await Quotation.findByIdAndDelete(req.params.id);
-  res.json({ success: true });
+  try {
+    const deleted = await Quotation.findByIdAndDelete(req.params.id);
+
+    if (!deleted)
+      return res.status(404).json({ message: "Quotation not found" });
+
+    res.json({ success: true });
+  } catch (err) {
+    res.status(400).json({ message: "Invalid ID" });
+  }
 };

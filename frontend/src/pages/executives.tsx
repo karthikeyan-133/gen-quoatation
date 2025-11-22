@@ -3,16 +3,15 @@ import { GrFormPreviousLink } from "react-icons/gr";
 import { Trash2, Edit3, Save } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 
-// API functions
 import {
   getExecutives,
   createExecutive,
   updateExecutive,
   deleteExecutive,
-} from "../api/executiveApi";
+} from "../api/executiveApi.ts";
 
 // Executive Interface
-interface Executive {
+export interface Executive {
   _id?: string;
   name: string;
   designation: string;
@@ -58,14 +57,12 @@ const Executives: React.FC = () => {
 
   const [editingId, setEditingId] = useState<string | null>(null);
 
-  // ------------------------------------------
   // Fetch Executives
-  // ------------------------------------------
   const loadExecutives = async () => {
     try {
       setLoading(true);
-      const res = await getExecutives();
-      setExecutives(res.data);
+      const list = await getExecutives(); // returns Executive[]
+      setExecutives(list);
     } catch (error) {
       console.error("Failed to load executives", error);
     } finally {
@@ -77,16 +74,12 @@ const Executives: React.FC = () => {
     loadExecutives();
   }, []);
 
-  // ------------------------------------------
-  // Handle Form Changes
-  // ------------------------------------------
+  // Form Updates
   const handleChange = (field: keyof Executive, value: string) => {
-    setExecutiveForm({ ...executiveForm, [field]: value });
+    setExecutiveForm((prev) => ({ ...prev, [field]: value }));
   };
 
-  // ------------------------------------------
   // Create / Update Executive
-  // ------------------------------------------
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
 
@@ -104,6 +97,7 @@ const Executives: React.FC = () => {
         alert("Executive created successfully!");
       }
 
+      // Reset form
       setExecutiveForm({
         name: "",
         designation: DESIGNATIONS[0],
@@ -120,17 +114,15 @@ const Executives: React.FC = () => {
     }
   };
 
-  // ------------------------------------------
   // Edit Executive
-  // ------------------------------------------
   const handleEdit = (exec: Executive) => {
-    setExecutiveForm(exec);
+    // Remove _id when editing the form (not needed for update payload)
+    const { _id, ...rest } = exec;
+    setExecutiveForm(rest);
     setEditingId(exec._id!);
   };
 
-  // ------------------------------------------
   // Delete Executive
-  // ------------------------------------------
   const handleDelete = async (id: string) => {
     if (!window.confirm("Are you sure you want to delete this executive?"))
       return;
@@ -188,8 +180,8 @@ const Executives: React.FC = () => {
                 onChange={(e) => handleChange("designation", e.target.value)}
                 className="w-full border rounded-md p-3"
               >
-                {DESIGNATIONS.map((d, idx) => (
-                  <option key={idx}>{d}</option>
+                {DESIGNATIONS.map((d) => (
+                  <option key={d}>{d}</option>
                 ))}
               </select>
             </div>
@@ -201,8 +193,8 @@ const Executives: React.FC = () => {
                 onChange={(e) => handleChange("department", e.target.value)}
                 className="w-full border rounded-md p-3"
               >
-                {DEPARTMENTS.map((d, idx) => (
-                  <option key={idx}>{d}</option>
+                {DEPARTMENTS.map((d) => (
+                  <option key={d}>{d}</option>
                 ))}
               </select>
             </div>
@@ -297,7 +289,7 @@ const Executives: React.FC = () => {
                     </button>
 
                     <button
-                      onClick={() => handleDelete(exec._id!)}
+                      onClick={() => exec._id && handleDelete(exec._id)}
                       className="flex items-center gap-1 text-red-600 hover:text-red-800"
                     >
                       <Trash2 size={16} />

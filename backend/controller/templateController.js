@@ -16,9 +16,10 @@ export const createTemplate = async (req, res) => {
 
     res.status(201).json({ success: true, data: template });
   } catch (error) {
-    res
-      .status(500)
-      .json({ success: false, message: "Error uploading template" });
+    res.status(500).json({
+      success: false,
+      message: "Error uploading template",
+    });
   }
 };
 

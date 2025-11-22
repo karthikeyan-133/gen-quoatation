@@ -1,0 +1,68 @@
+// src/api/quotationApi.ts
+import api from "./api";
+
+/* PAGE 1 */
+export const getNextQuotationNumber = async () =>
+  (await api.get("/quotations/next-number")).data;
+
+/* CREATE */
+export const createQuotation = async (data: any) =>
+  (await api.post("/quotations", data)).data;
+
+/* CUSTOMER */
+export const updateCustomer = async (id: string, customer: any) =>
+  (await api.put(`/quotations/${id}/customer`, { customer })).data;
+
+/* PRODUCT / SERVICES */
+export const updateProductServices = async (id: string, productServices: any) =>
+  (await api.put(`/quotations/${id}/product-services`, { productServices }))
+    .data;
+
+/* FINANCIAL (UPDATED ROUTE) */
+export const updateFinancialInvestment = async (id: string, investment: any) =>
+  (
+    await api.put(`/quotations/financial/${id}`, {
+      financialInvestment: investment,
+    })
+  ).data;
+
+/* TERMS */
+export const updateTerms = async (id: string, terms: any) =>
+  (await api.put(`/quotations/${id}/terms`, terms)).data;
+
+/* BANK */
+export const updateBankDetails = async (id: string, bank: any) =>
+  (await api.put(`/quotations/${id}/bank-details`, bank)).data;
+
+/* EXECUTIVE */
+export const assignExecutive = async (id: string, executives: any[]) =>
+  (await api.put(`/quotations/${id}/executive`, { executives })).data;
+
+/* PDF TEMPLATE */
+export const assignPDFTemplate = async (id: string, template: any) => {
+  const t = template.pdfTemplate ? template.pdfTemplate : template;
+
+  const fileUrl = t.fileUrl.startsWith("http")
+    ? t.fileUrl
+    : `http://localhost:5000${t.fileUrl}`;
+
+  const payload = {
+    pdfTemplate: {
+      name: t.name,
+      fileName: t.fileName || fileUrl.split("/").pop(),
+      fileUrl,
+    },
+  };
+
+  return (await api.put(`/quotations/${id}/pdf-template`, payload)).data;
+};
+
+/* READ */
+export const getQuotationById = async (id: string) =>
+  (await api.get(`/quotations/${id}`)).data;
+
+/* DELETE */
+export const deleteQuotation = async (id: string) =>
+  (await api.delete(`/quotations/${id}`)).data;
+
+export const getQuotations = async () => (await api.get("/quotations")).data;

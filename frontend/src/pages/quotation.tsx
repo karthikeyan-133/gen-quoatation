@@ -1,71 +1,92 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
 import { GrFormNextLink } from "react-icons/gr";
-import axios from "axios";
+import api from "../api/api";
 
 export default function Quotation() {
   const navigate = useNavigate();
 
+  // Load from localStorage if available, else use defaults
   const [quotationDate, setQuotationDate] = useState(
-    new Date().toISOString().slice(0, 10)
+    localStorage.getItem("quotationDate") ||
+      new Date().toISOString().slice(0, 10)
   );
+  const [validUntil, setValidUntil] = useState(
+    localStorage.getItem("validUntil") || ""
+  );
+  const [status, setStatus] = useState(
+    localStorage.getItem("status") || "Draft"
+  );
+  const [quotationNumber, setQuotationNumber] = useState("Loading...");
 
-  const [validUntil, setValidUntil] = useState("");
-  const [status, setStatus] = useState("Draft");
-  const [quotationNumber, setQuotationNumber] = useState("");
-
+  // Fetch next quotation number if not stored
   useEffect(() => {
-    const fetchNextNumber = async () => {
-      try {
-        const res = await axios.get(
-          "http://localhost:5000/api/quotations/next-number"
-        );
-        setQuotationNumber(res.data.quotationNumber);
-      } catch (err) {
-        console.error("Failed to fetch quotation number:", err);
-      }
-    };
-    fetchNextNumber();
+    const storedNumber = localStorage.getItem("quotationNumber");
+    if (storedNumber) {
+      setQuotationNumber(storedNumber);
+    } else {
+      const loadNumber = async () => {
+        try {
+          const res = await api.get("/quotations/next-number");
+          const number = res?.data?.quotationNumber || "N/A";
+          setQuotationNumber(number);
+          localStorage.setItem("quotationNumber", number);
+        } catch (err) {
+          console.error("Failed to fetch quotation number:", err);
+          setQuotationNumber("Error loading");
+        }
+      };
+      loadNumber();
+    }
   }, []);
 
-  const handleContinue = () => {
-    if (!validUntil) return alert("Please select a 'Valid Until' date");
+  // Update localStorage whenever inputs change
+  useEffect(() => {
+    localStorage.setItem("quotationDate", quotationDate);
+  }, [quotationDate]);
 
-    navigate("/customer-details", {
-      state: {
-        quotationNumber,
-        quotationDate,
-        validUntil,
-        status,
-      },
-    });
+  useEffect(() => {
+    localStorage.setItem("validUntil", validUntil);
+  }, [validUntil]);
+
+  useEffect(() => {
+    localStorage.setItem("status", status);
+  }, [status]);
+
+  const handleContinue = () => {
+    if (!validUntil) {
+      alert("Please select a 'Valid Until' date");
+      return;
+    }
+    navigate("/customer-details");
   };
 
   return (
     <div className="bg-gray-100 min-h-screen">
+      {/* Header */}
       <div className="bg-teal-600 text-white py-12 text-center">
         <p className="uppercase tracking-widest text-sm">Page One</p>
         <h1 className="text-3xl font-semibold mt-2">Create Quotation</h1>
         <p className="mt-2 opacity-80">Start your quotation</p>
       </div>
 
+      {/* Body */}
       <div className="max-w-5xl mx-auto p-6 space-y-10">
-        {quotationNumber && (
-          <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700 text-center">
-            <h2 className="text-2xl font-semibold text-slate-700">
-              {quotationNumber}
-            </h2>
-            <p className="text-gray-500 mt-2">
-              Generated on: {new Date().toLocaleDateString()}
-            </p>
-          </div>
-        )}
+        {/* Quotation Number Card */}
+        <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700 text-center">
+          <h2 className="text-2xl font-semibold text-slate-700">
+            {quotationNumber}
+          </h2>
+          <p className="text-gray-500 mt-2">
+            Generated on: {new Date().toLocaleDateString()}
+          </p>
+        </div>
 
+        {/* Basic Info Form */}
         <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700">
           <h3 className="text-xl font-semibold mb-6 text-slate-700">
             Basic Information
           </h3>
-
           <div className="grid md:grid-cols-2 gap-8">
             <div>
               <label className="block font-medium text-gray-700 mb-2">
@@ -78,7 +99,6 @@ export default function Quotation() {
                 className="w-full border border-gray-300 rounded-md p-3"
               />
             </div>
-
             <div>
               <label className="block font-medium text-gray-700 mb-2">
                 Valid Until
@@ -90,7 +110,6 @@ export default function Quotation() {
                 className="w-full border border-gray-300 rounded-md p-3"
               />
             </div>
-
             <div>
               <label className="block font-medium text-gray-700 mb-2">
                 Status
@@ -109,6 +128,7 @@ export default function Quotation() {
           </div>
         </div>
 
+        {/* Continue Button */}
         <div className="flex justify-end">
           <button
             onClick={handleContinue}

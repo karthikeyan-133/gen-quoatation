@@ -1,71 +1,121 @@
-// src/pages/ProductServices.jsx
+import { useEffect, useState } from "react";
+import { useLocation, useNavigate } from "react-router-dom";
+import { GrFormNextLink, GrFormPreviousLink } from "react-icons/gr";
+import api from "../api/api.ts";
 
-import React, { useState, useEffect } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
-import api from "../api/api";
-import { GrFormPreviousLink, GrFormNextLink } from "react-icons/gr";
+// -------------------------------------
+// Types
+// -------------------------------------
+interface ProductService {
+  category: string;
+  description: string;
+  timeline: string;
+  delivery: string;
+}
 
+interface LocationState {
+  quotationId: string;
+  productServices?: ProductService[];
+  category?: string;
+  description?: string;
+  timeline?: string;
+  delivery?: string;
+  [key: string]: unknown;
+}
+
+// -------------------------------------
+// Component
+// -------------------------------------
 const ProductServices = () => {
   const navigate = useNavigate();
-  const { state } = useLocation();
+  const location = useLocation();
+  const state = (location.state || {}) as LocationState;
 
-  if (!state || !state.quotationId) {
+  const quotationId =
+    state.quotationId || localStorage.getItem("quotationId") || "";
+
+  if (!quotationId) {
     return (
-      <div className="p-10 text-center text-red-600 font-semibold">
-        Missing quotation reference. Please go back to Page 2.
+      <div className="min-h-screen flex items-center justify-center bg-gray-50">
+        <div className="bg-white border-l-4 border-red-500 shadow-lg rounded-lg p-8 text-center">
+          <p className="text-red-600 font-semibold mb-2">
+            Missing quotation reference.
+          </p>
+          <p className="text-gray-600 mb-4">
+            Please start from Page 1 and create a quotation.
+          </p>
+          <button
+            onClick={() => navigate("/")}
+            className="px-6 py-2 bg-teal-600 text-white rounded-lg hover:bg-teal-700 transition"
+          >
+            Go to Start
+          </button>
+        </div>
       </div>
     );
   }
 
-  const quotationId = state.quotationId;
-
-  /* ------------------------------
-     Local States
-  ------------------------------ */
-  const [category, setCategory] = useState(state.category || "");
-  const [description, setDescription] = useState(state.description || "");
-  const [timeline, setTimeline] = useState(state.timeline || "");
-  const [delivery, setDelivery] = useState(
-    state.delivery || "Standard Delivery"
+  // -------------------------------------
+  // Load from state or localStorage
+  // -------------------------------------
+  const [category, setCategory] = useState<string>(
+    state.category || localStorage.getItem("category") || ""
+  );
+  const [description, setDescription] = useState<string>(
+    state.description || localStorage.getItem("description") || ""
+  );
+  const [timeline, setTimeline] = useState<string>(
+    state.timeline || localStorage.getItem("timeline") || ""
+  );
+  const [delivery, setDelivery] = useState<string>(
+    state.delivery || localStorage.getItem("delivery") || "Standard Delivery"
   );
 
-  /* ------------------------------
-     Restore if coming back
-  ------------------------------ */
+  // Persist to localStorage on change
   useEffect(() => {
-    if (state?.productServices?.length > 0) {
-      const ps = state.productServices[0];
-      setCategory(ps.category || "");
-      setDescription(ps.description || "");
-      setTimeline(ps.timeline || "");
-      setDelivery(ps.delivery || "Standard Delivery");
-    }
-  }, [state]);
+    localStorage.setItem("category", category);
+    localStorage.setItem("description", description);
+    localStorage.setItem("timeline", timeline);
+    localStorage.setItem("delivery", delivery);
+    localStorage.setItem("quotationId", quotationId);
+  }, [category, description, timeline, delivery, quotationId]);
 
-  /* ------------------------------
-     Next Button Handler
-  ------------------------------ */
+  // Restore previous productServices if present
+  useEffect(() => {
+    if (state.productServices && state.productServices.length > 0) {
+      const ps = state.productServices[0];
+      setCategory(ps.category ?? "");
+      setDescription(ps.description ?? "");
+      setTimeline(ps.timeline ?? "");
+      setDelivery(ps.delivery ?? "Standard Delivery");
+    }
+  }, [state.productServices]);
+
+  // -------------------------------------
+  // Next Button Handler
+  // -------------------------------------
   const handleNext = async () => {
     if (!category.trim() || !description.trim()) {
       alert("Category and Description are required!");
       return;
     }
 
-    const payload = {
+    const payload: { productServices: ProductService[] } = {
       productServices: [
         {
-          category,
-          description,
-          timeline,
+          category: category.trim(),
+          description: description.trim(),
+          timeline: timeline.trim(),
           delivery,
         },
       ],
     };
 
     try {
-      // ✅ Corrected API endpoint
+      // Save product & services section
       await api.put(`/quotations/${quotationId}/product-services`, payload);
 
+      // Navigate forward, persisting all data in state
       navigate("/financial-investment", {
         state: {
           ...state,
@@ -78,17 +128,20 @@ const ProductServices = () => {
         },
       });
     } catch (err) {
-      console.error(err);
-      alert("Failed to update product & services.");
+      console.error("Failed to update product & services:", err);
+      alert("Failed to update product & services. Please try again.");
     }
   };
 
+  // -------------------------------------
+  // JSX
+  // -------------------------------------
   return (
     <div className="min-h-screen bg-gray-50">
       {/* HEADER */}
       <div className="bg-teal-600 text-white py-12 text-center shadow-md">
         <p className="uppercase tracking-widest text-sm">Page Three</p>
-        <h1 className="text-3xl font-semibold mt-2">Products & Services</h1>
+        <h1 className="text-3xl font-semibold mt-2">Products &amp; Services</h1>
         <p className="mt-2 opacity-80">
           Select products and services for this quotation
         </p>
@@ -100,25 +153,24 @@ const ProductServices = () => {
           {/* LEFT SIDE */}
           <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700 flex-1">
             <h2 className="text-xl font-semibold mb-6 text-slate-700">
-              Product Category & Description
+              Product Category &amp; Description
             </h2>
 
-            {/* CATEGORY */}
             <div className="mb-6">
               <label className="block font-medium text-gray-700 mb-2">
-                Product Category *
+                Product Category <span className="text-red-500">*</span>
               </label>
               <select
                 value={category}
                 onChange={(e) => setCategory(e.target.value)}
-                className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300"
+                className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300 outline-none"
               >
                 <option value="">Select a category</option>
                 <option value="Software Solutions">Software Solutions</option>
                 <option value="Hardware Equipment">Hardware Equipment</option>
                 <option value="Consulting Services">Consulting Services</option>
                 <option value="Maintenance & Support">
-                  Maintenance & Support
+                  Maintenance &amp; Support
                 </option>
                 <option value="Training Programs">Training Programs</option>
                 <option value="Custom Development">Custom Development</option>
@@ -127,16 +179,16 @@ const ProductServices = () => {
               </select>
             </div>
 
-            {/* DESCRIPTION */}
             <div>
               <label className="block font-medium text-gray-700 mb-2">
-                Detailed Product/Service Description *
+                Detailed Product/Service Description{" "}
+                <span className="text-red-500">*</span>
               </label>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
-                placeholder="Provide detailed description..."
-                className="w-full border border-gray-300 rounded-md p-3 h-36 resize-none focus:ring focus:ring-slate-300"
+                placeholder="Provide detailed description for the proposal..."
+                className="w-full border border-gray-300 rounded-md p-3 h-36 resize-none focus:ring focus:ring-slate-300 outline-none"
               />
             </div>
           </div>
@@ -144,11 +196,10 @@ const ProductServices = () => {
           {/* RIGHT SIDE */}
           <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700 flex-1">
             <h2 className="text-xl font-semibold mb-6 text-slate-700">
-              Project & Delivery Information
+              Project &amp; Delivery Information
             </h2>
 
             <div className="grid gap-6">
-              {/* TIMELINE */}
               <div>
                 <label className="block font-medium text-gray-700 mb-2">
                   Project Timeline
@@ -158,11 +209,10 @@ const ProductServices = () => {
                   value={timeline}
                   onChange={(e) => setTimeline(e.target.value)}
                   placeholder="e.g., 4–6 weeks, 2–3 months"
-                  className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300"
+                  className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300 outline-none"
                 />
               </div>
 
-              {/* DELIVERY */}
               <div>
                 <label className="block font-medium text-gray-700 mb-2">
                   Delivery Terms
@@ -170,7 +220,7 @@ const ProductServices = () => {
                 <select
                   value={delivery}
                   onChange={(e) => setDelivery(e.target.value)}
-                  className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300"
+                  className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300 outline-none"
                 >
                   <option value="Standard Delivery">Standard Delivery</option>
                   <option value="Express Delivery">Express Delivery</option>
@@ -183,15 +233,15 @@ const ProductServices = () => {
 
         {/* BUTTONS */}
         <div className="flex justify-between mt-10">
-          {/* PREVIOUS BUTTON */}
           <button
             onClick={() =>
               navigate("/customer-details", {
                 state: {
                   ...state,
-                  productServices: [
-                    { category, description, timeline, delivery },
-                  ],
+                  category,
+                  description,
+                  timeline,
+                  delivery,
                 },
               })
             }
@@ -201,10 +251,9 @@ const ProductServices = () => {
             <span>Previous</span>
           </button>
 
-          {/* NEXT BUTTON */}
           <button
             onClick={handleNext}
-            className="px-6 py-3 bg-teal-600 text-white rounded-md hover:bg-teal-700 shadow flex items-center gap-2"
+            className="w-full sm:w-auto flex items-center justify-center gap-2 px-8 py-3 bg-teal-600 text-white rounded-md hover:bg-teal-700 shadow"
           >
             <span>Next</span>
             <GrFormNextLink className="text-xl" />
