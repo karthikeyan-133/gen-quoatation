@@ -18,7 +18,7 @@ export interface ProductService {
 }
 
 export interface Executive {
-  name: string;
+  name?: string;
   designation?: string;
   email?: string;
   phone?: string;
@@ -36,7 +36,7 @@ interface Terms {
   payment?: string;
   warranty?: string;
   notes?: string;
-  additionalInfo?: string; // ⭐ Added
+  additionalInfo?: string;
 }
 
 interface BankDetails {
@@ -47,19 +47,21 @@ interface BankDetails {
 
 export interface FinalQuotationSummaryProps {
   quotationNumber: string;
+  proposalFor: string;
   date: string;
   validUntil: string;
   status: string;
+
   customer: Customer;
   productServices: ProductService[];
   executives?: Executive[];
   financialSummary?: FinancialSummary;
   terms?: Terms;
-  bankDetails?: BankDetails; // ⭐ Added
+  bankDetails?: BankDetails;
 }
 
 /* -----------------------------------------------------
-   MINICARD COMPONENT
+   MINICARD
 ------------------------------------------------------*/
 
 const MiniCard = ({
@@ -69,18 +71,19 @@ const MiniCard = ({
   title: string;
   children: React.ReactNode;
 }) => (
-  <div className="bg-white border rounded-xl shadow-lg p-4 cursor-default hover:shadow-xl transition">
+  <div className="bg-white border rounded-xl shadow-lg p-4 hover:shadow-xl transition">
     <h3 className="font-semibold text-lg mb-2 border-b pb-1">{title}</h3>
     <div className="text-sm text-gray-700 space-y-1">{children}</div>
   </div>
 );
 
 /* -----------------------------------------------------
-   MAIN SUMMARY COMPONENT
+   MAIN SUMMARY
 ------------------------------------------------------*/
 
 const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
   quotationNumber,
+  proposalFor,
   date,
   validUntil,
   status,
@@ -91,8 +94,8 @@ const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
   terms,
   bankDetails,
 }) => {
-  const ps = productServices?.[0] || null;
-  const ex = executives?.[0] || null;
+  const ps = productServices?.[0] || {};
+  const ex = executives?.[0] || ({} as Executive);
 
   const items = financialSummary?.items ?? 0;
   const subtotal = financialSummary?.subtotal ?? 0;
@@ -106,68 +109,114 @@ const FinalQuotationSummary: React.FC<FinalQuotationSummaryProps> = ({
       </h1>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-6">
-        {/* QUOTATION INFO */}
+        {/* ⭐ Proposal For inside Quotation Info */}
         <MiniCard title="Quotation Info">
-          <p>Number: {quotationNumber}</p>
-          <p>Date: {date}</p>
-          <p>Status: {status}</p>
-          <p>Valid Until: {validUntil}</p>
+          <p>
+            <b>Number:</b> {quotationNumber}
+          </p>
+          <p>
+            <b>Date:</b> {date}
+          </p>
+          <p>
+            <b>Status:</b> {status}
+          </p>
+          <p>
+            <b>Valid Until:</b> {validUntil}
+          </p>
+          <p>
+            <b>Proposal For:</b> {proposalFor || "-"}
+          </p>
         </MiniCard>
 
-        {/* CUSTOMER DETAILS */}
+        {/* CUSTOMER */}
         <MiniCard title="Customer Details">
-          <p>Name: {customer?.name}</p>
-          <p>Phone: {customer?.phone || "-"}</p>
-          <p>Email: {customer?.email || "-"}</p>
+          <p>
+            <b>Name:</b> {customer?.name}
+          </p>
+          <p>
+            <b>Phone:</b> {customer?.phone || "-"}
+          </p>
+          <p>
+            <b>Email:</b> {customer?.email || "-"}
+          </p>
         </MiniCard>
 
-        {/* PRODUCT DETAILS */}
+        {/* PRODUCT */}
         <MiniCard title="Product / Service">
-          <p>Category: {ps?.category || "-"}</p>
-          <p>Description: {ps?.description || "-"}</p>
-          <p>Timeline: {ps?.timeline || "-"}</p>
-          <p>Delivery: {ps?.delivery || "-"}</p>
+          <p>
+            <b>Category:</b> {ps.category || "-"}
+          </p>
+          <p>
+            <b>Description:</b> {ps.description || "-"}
+          </p>
+          <p>
+            <b>Timeline:</b> {ps.timeline || "-"}
+          </p>
+          <p>
+            <b>Delivery:</b> {ps.delivery || "-"}
+          </p>
         </MiniCard>
 
-        {/* FINANCIAL SUMMARY */}
+        {/* FINANCIAL */}
         <MiniCard title="Financial Summary">
-          <p>Items: {items}</p>
-          <p>Subtotal: ₹{subtotal.toFixed(2)}</p>
-          <p>Tax: ₹{tax.toFixed(2)}</p>
           <p>
-            Total: <b>₹{total.toFixed(2)}</b>
+            <b>Items:</b> {items}
           </p>
+          <p>
+            <b>Subtotal:</b> ₹{subtotal.toFixed(2)}
+          </p>
+          <p>
+            <b>Tax:</b> ₹{tax.toFixed(2)}
+          </p>
+          <p className="font-bold text-teal-600">Total: ₹{total.toFixed(2)}</p>
         </MiniCard>
 
-        {/* EXECUTIVE INFO */}
+        {/* EXECUTIVE */}
         <MiniCard title="Executive">
-          <p>Name: {ex?.name || "Not Assigned"}</p>
-          <p>Position: {ex?.designation || "-"}</p>
-          <p>Email: {ex?.email || "-"}</p>
-          <p>Phone: {ex?.phone || "-"}</p>
-          <p>Department: {ex?.department || "-"}</p>
-        </MiniCard>
-
-        {/* TERMS & CONDITIONS */}
-        <MiniCard title="Terms & Conditions">
-          <p>Payment: {terms?.payment || "-"}</p>
-          <p>Warranty: {terms?.warranty || "-"}</p>
-          <p>Notes: {terms?.notes || "-"}</p>
           <p>
-            Additional Info:{" "}
-            {terms?.additionalInfo ? (
-              <span>{terms.additionalInfo}</span>
-            ) : (
-              <span>-</span>
-            )}
+            <b>Name:</b> {ex?.name ?? "Not Assigned"}
+          </p>
+          <p>
+            <b>Position:</b> {ex?.designation ?? "-"}
+          </p>
+          <p>
+            <b>Email:</b> {ex?.email ?? "-"}
+          </p>
+          <p>
+            <b>Phone:</b> {ex?.phone ?? "-"}
+          </p>
+          <p>
+            <b>Department:</b> {ex?.department ?? "-"}
           </p>
         </MiniCard>
 
-        {/* ⭐ BANK DETAILS (NEW) */}
+        {/* TERMS */}
+        <MiniCard title="Terms & Conditions">
+          <p>
+            <b>Payment:</b> {terms?.payment || "-"}
+          </p>
+          <p>
+            <b>Warranty:</b> {terms?.warranty || "-"}
+          </p>
+          <p>
+            <b>Notes:</b> {terms?.notes || "-"}
+          </p>
+          <p>
+            <b>Additional Info:</b> {terms?.additionalInfo || "-"}
+          </p>
+        </MiniCard>
+
+        {/* BANK */}
         <MiniCard title="Bank Details">
-          <p>Bank Name: {bankDetails?.bankName || "-"}</p>
-          <p>Account No: {bankDetails?.accountNumber || "-"}</p>
-          <p>IBAN: {bankDetails?.ibanNumber || "-"}</p>
+          <p>
+            <b>Bank Name:</b> {bankDetails?.bankName || "-"}
+          </p>
+          <p>
+            <b>Account Number:</b> {bankDetails?.accountNumber || "-"}
+          </p>
+          <p>
+            <b>IBAN:</b> {bankDetails?.ibanNumber || "-"}
+          </p>
         </MiniCard>
       </div>
     </div>

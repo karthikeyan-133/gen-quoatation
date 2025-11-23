@@ -1,49 +1,62 @@
 import mongoose from "mongoose";
 
-/* FINANCIAL LINE ITEM */
+/* -------------------------------
+   FINANCIAL LINE ITEM
+--------------------------------*/
 const itemSchema = new mongoose.Schema({
-  item: { type: String, required: true },
+  item: { type: String, required: true, trim: true },
   quantity: { type: Number, required: true, min: 1 },
   rate: { type: Number, required: true, min: 0 },
-  tax: { type: Number, default: 0 },
+  tax: { type: Number, default: 0, min: 0 },
   total: { type: Number, default: 0 },
 });
 
-/* PRODUCT / SERVICES */
+/* -------------------------------
+   PRODUCT / SERVICES
+--------------------------------*/
 const productServiceSchema = new mongoose.Schema({
-  category: { type: String, required: true },
-  description: String,
-  timeline: String,
+  category: { type: String, required: true, trim: true },
+  description: { type: String, trim: true },
+  timeline: { type: String, trim: true },
   delivery: { type: String, default: "Standard Delivery" },
 });
 
-/* EXECUTIVE */
+/* -------------------------------
+   EXECUTIVE DETAILS
+--------------------------------*/
 const executiveSchema = new mongoose.Schema({
-  name: { type: String, required: true },
-  designation: String,
-  email: { type: String, lowercase: true },
-  phone: String,
-  department: String,
+  name: { type: String, required: true, trim: true },
+  designation: { type: String, trim: true },
+  email: { type: String, lowercase: true, trim: true },
+  phone: { type: String, trim: true },
+  department: { type: String, trim: true },
 });
 
-/* BANK DETAILS */
+/* -------------------------------
+   BANK DETAILS
+--------------------------------*/
 const bankDetailsSchema = new mongoose.Schema({
   bankName: { type: String, default: "RAK Bank" },
   accountNumber: { type: String, default: "0192060557001" },
   ibanNumber: { type: String, default: "AE800400 000192060 557001" },
 });
 
-/* TEMPLATE FILE */
+/* -------------------------------
+   PDF TEMPLATE FILE
+--------------------------------*/
 const pdfTemplateSchema = new mongoose.Schema({
-  name: String,
-  fileName: String,
-  fileUrl: String,
+  name: { type: String, trim: true },
+  fileName: { type: String, trim: true },
+  fileUrl: { type: String, trim: true },
 });
 
-/* MAIN QUOTATION SCHEMA */
+/* -------------------------------
+   MAIN QUOTATION SCHEMA
+--------------------------------*/
 const quotationSchema = new mongoose.Schema(
   {
-    quotationNumber: { type: String, required: true, unique: true },
+    quotationNumber: { type: String, required: true, unique: true, trim: true },
+
     quotationDate: { type: Date, required: true, default: Date.now },
     validUntil: { type: Date, required: true },
 
@@ -53,31 +66,42 @@ const quotationSchema = new mongoose.Schema(
       default: "Draft",
     },
 
+    /* PROPOSAL FOR */
+    proposalFor: {
+      type: String,
+      default: "",
+      trim: true,
+      maxlength: 500,
+    },
+
+    /* CUSTOMER INFO */
     customer: {
-      name: { type: String, required: true },
-      address: { type: String, required: true },
-      phone: String,
-      email: { type: String, lowercase: true },
+      name: { type: String, required: true, trim: true },
+      address: { type: String, required: true, trim: true },
+      phone: { type: String, trim: true },
+      email: { type: String, lowercase: true, trim: true },
       contactPerson: {
-        name: String,
-        designation: String,
+        name: { type: String, trim: true },
+        designation: { type: String, trim: true },
         primary: { type: Boolean, default: true },
       },
     },
 
+    /* SECTIONS */
     productServices: { type: [productServiceSchema], default: [] },
     executives: { type: [executiveSchema], default: [] },
 
+    /* PDF TEMPLATE SELECTED */
     pdfTemplate: { type: pdfTemplateSchema, default: null },
 
-    pdfTemplate: { type: pdfTemplateSchema, default: null },
-
+    /* GENERATED PDF OUTPUT */
     generatedPdf: {
       quotationNumber: String,
       fileName: String,
       fileUrl: String,
     },
 
+    /* FINANCIAL ITEMS */
     financialInvestment: { type: [itemSchema], default: [] },
 
     financialSummary: {
@@ -87,6 +111,7 @@ const quotationSchema = new mongoose.Schema(
       total: Number,
     },
 
+    /* TERMS & CONDITIONS */
     terms: {
       payment: { type: String, default: "Net 30" },
       warranty: { type: String, default: "1 year" },
@@ -94,12 +119,15 @@ const quotationSchema = new mongoose.Schema(
       additionalInfo: String,
     },
 
+    /* BANK DETAILS */
     bankDetails: { type: bankDetailsSchema, default: () => ({}) },
   },
   { timestamps: true }
 );
 
-/* AUTO CALCULATE SUMMARY */
+/* -------------------------------
+   AUTO CALCULATE SUMMARY
+--------------------------------*/
 quotationSchema.methods.recalculateFinancialSummary = function () {
   let subtotal = 0;
   let tax = 0;

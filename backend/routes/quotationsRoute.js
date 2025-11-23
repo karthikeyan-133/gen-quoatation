@@ -16,50 +16,75 @@ import {
   updateBankDetails,
   getLatestCategoryDescription,
   saveGeneratedPdf,
+  updateProposalFor,
 } from "../controller/quotationController.js";
+
 import generatedPdf from "../middleware/generatedPdf.js";
 
 const router = express.Router();
 
-// PAGE 1
+/* ---------------------------------------
+   PAGE 1 — BASIC & CREATION
+---------------------------------------- */
 router.get("/next-number", getNextQuotationNumber);
-
-// CREATE
 router.post("/", createQuotation);
 
-// READ ALL
+/* ---------------------------------------
+   GET ALL / GET ONE
+---------------------------------------- */
 router.get("/", getAllQuotations);
-
-// READ ONE
 router.get("/:id", getQuotationById);
 
-// PAGE 2
+/* ---------------------------------------
+   PAGE 2 — CUSTOMER DETAILS
+---------------------------------------- */
 router.put("/:id/customer", updateCustomer);
 
-// PAGE 3
+/* ---------------------------------------
+   PAGE 3 — PRODUCT & SERVICES
+---------------------------------------- */
 router.put("/:id/product-services", updateProductServices);
 router.get("/category/:name/description", getLatestCategoryDescription);
 
+/* ---------------------------------------
+   PAGE 4 — FINANCIAL INVESTMENT
+---------------------------------------- */
+router.put("/:id/financial", updateFinancialInvestment);
 
-// PAGE 4
-router.put("/financial/:id", updateFinancialInvestment);
-
-// PAGE 4B
+/* ---------------------------------------
+   PAGE 4B — TERMS & CONDITIONS
+---------------------------------------- */
 router.put("/:id/terms", updateTerms);
 
-// PAGE 4C
+/* ---------------------------------------
+   PAGE 4C — BANK DETAILS
+---------------------------------------- */
 router.put("/:id/bank-details", updateBankDetails);
 
-// PAGE 5
+/* ---------------------------------------
+   PAGE 5 — EXECUTIVES & PDF TEMPLATE
+---------------------------------------- */
 router.put("/:id/executive", assignExecutive);
 router.put("/:id/pdf-template", assignPDFTemplate);
 
+/* ---------------------------------------
+   PROPOSAL FOR — NEW FIELD
+---------------------------------------- */
+router.put("/:id/proposal-for", updateProposalFor);
+
+/* ---------------------------------------
+   GENERATED PDF UPLOAD
+---------------------------------------- */
 router.post("/:id/generated-pdf", generatedPdf.single("pdf"), saveGeneratedPdf);
 
-// DELETE
+/* ---------------------------------------
+   DELETE QUOTATION
+---------------------------------------- */
 router.delete("/:id", deleteQuotation);
 
-// FULL UPDATE (must be last)
+/* ---------------------------------------
+   FULL UPDATE (KEEP ALWAYS LAST)
+---------------------------------------- */
 router.put("/:id", updateQuotation);
 
 export default router;

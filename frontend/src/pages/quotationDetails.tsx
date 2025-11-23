@@ -23,6 +23,7 @@ interface Quotation {
   _id: string;
   quotationNumber: string;
   customer?: CustomerInfo;
+  proposalFor?: string; // ⭐ added to display proposal name
   executives?: ExecutiveInfo[];
   createdAt?: string;
   generatedPdf?: {
@@ -42,12 +43,12 @@ const QuotationDetails = () => {
   const [filtered, setFiltered] = useState<Quotation[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const [searchNumber, setSearchNumber] = useState<string>("");
-  const [searchCustomer, setSearchCustomer] = useState<string>("");
-  const [selectedExecutive, setSelectedExecutive] = useState<string>("");
+  const [searchNumber, setSearchNumber] = useState("");
+  const [searchCustomer, setSearchCustomer] = useState("");
+  const [selectedExecutive, setSelectedExecutive] = useState("");
 
-  const [fromDate, setFromDate] = useState<string>("");
-  const [toDate, setToDate] = useState<string>("");
+  const [fromDate, setFromDate] = useState("");
+  const [toDate, setToDate] = useState("");
 
   const [executiveList, setExecutiveList] = useState<string[]>([]);
 
@@ -58,16 +59,15 @@ const QuotationDetails = () => {
     try {
       setLoading(true);
       const res = await getQuotations();
+
       const list: Quotation[] = res.data;
 
       setQuotations(list);
       setFiltered(list);
 
-      // Extract unique executives
+      // Extract executives only once
       const execSet = new Set<string>();
-      list.forEach((q) => {
-        q.executives?.forEach((ex) => execSet.add(ex.name));
-      });
+      list.forEach((q) => q.executives?.forEach((ex) => execSet.add(ex.name)));
 
       setExecutiveList([...execSet]);
     } catch (error) {
@@ -89,9 +89,7 @@ const QuotationDetails = () => {
 
     if (searchNumber.trim()) {
       data = data.filter((q) =>
-        q.quotationNumber
-          .toLowerCase()
-          .includes(searchNumber.toLowerCase().trim())
+        q.quotationNumber.toLowerCase().includes(searchNumber.toLowerCase())
       );
     }
 
@@ -157,7 +155,7 @@ const QuotationDetails = () => {
       <div className="bg-teal-600 text-white py-12 text-center shadow-md">
         <h1 className="text-3xl font-semibold">View Quotations</h1>
         <p className="mt-2 opacity-80">
-          Double click a card or press the button to open the PDF
+          Double-click a card or press the button to open the PDF
         </p>
       </div>
 
@@ -250,14 +248,24 @@ const QuotationDetails = () => {
                       Quotation #{q.quotationNumber}
                     </h3>
 
+                    {/* CUSTOMER */}
                     <p className="text-gray-600 mt-1">
                       {q.customer?.name || "No Customer"}
                     </p>
 
+                    {/* PROPOSAL FOR */}
+                    {q.proposalFor && (
+                      <p className="text-sm text-slate-600">
+                        Proposal For: {q.proposalFor}
+                      </p>
+                    )}
+
+                    {/* EMAIL */}
                     <p className="text-sm text-gray-700 mt-1">
                       {q.customer?.email}
                     </p>
 
+                    {/* DATE */}
                     <p className="text-xs text-gray-500 mt-2">
                       Created:{" "}
                       {q.createdAt

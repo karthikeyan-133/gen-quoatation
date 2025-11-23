@@ -1,39 +1,48 @@
 // controller/quotationController.js
 import Quotation from "../models/quotation.js";
 
-/* PAGE 1: NEXT NUMBER */
+/* -------------------------------------------
+   PAGE 1: GET NEXT QUOTATION NUMBER
+--------------------------------------------*/
 export const getNextQuotationNumber = async (req, res) => {
   try {
-    // Get the latest quotation by creation time
     const lastQuotation = await Quotation.findOne().sort({ createdAt: -1 });
 
     let nextNumber = 1;
 
     if (lastQuotation) {
       const lastNum = parseInt(lastQuotation.quotationNumber.split("-")[1]);
-      nextNumber = lastNum + 1;
+      if (!isNaN(lastNum)) nextNumber = lastNum + 1;
     }
 
     const formatted = `QT-${String(nextNumber).padStart(5, "0")}`;
-
     res.json({ quotationNumber: formatted });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
 
-
-/* CREATE QUOTATION */
+/* -------------------------------------------
+   CREATE QUOTATION
+--------------------------------------------*/
 export const createQuotation = async (req, res) => {
   try {
-    const quotation = await Quotation.create(req.body);
+    const data = {
+      ...req.body,
+      proposalFor: req.body.proposalFor?.trim() || "",
+    };
+
+    const quotation = await Quotation.create(data);
+
     res.status(201).json({ success: true, data: quotation });
   } catch (error) {
     res.status(500).json({ success: false, message: error.message });
   }
 };
 
-/* READ ALL */
+/* -------------------------------------------
+   READ ALL
+--------------------------------------------*/
 export const getAllQuotations = async (req, res) => {
   try {
     const quotations = await Quotation.find().sort({ createdAt: -1 });
@@ -43,7 +52,9 @@ export const getAllQuotations = async (req, res) => {
   }
 };
 
-/* READ BY ID */
+/* -------------------------------------------
+   READ BY ID
+--------------------------------------------*/
 export const getQuotationById = async (req, res) => {
   try {
     const quotation = await Quotation.findById(req.params.id);
@@ -58,7 +69,9 @@ export const getQuotationById = async (req, res) => {
   }
 };
 
-/* UPDATE CUSTOMER */
+/* -------------------------------------------
+   UPDATE CUSTOMER
+--------------------------------------------*/
 export const updateCustomer = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
@@ -78,12 +91,14 @@ export const updateCustomer = async (req, res) => {
   }
 };
 
-/* UPDATE PRODUCT SERVICES */
+/* -------------------------------------------
+   UPDATE PRODUCT/SERVICES
+--------------------------------------------*/
 export const updateProductServices = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
-      { productServices: req.body.productServices },
+      { productServices: req.body.productServices || [] },
       { new: true, runValidators: true }
     );
 
@@ -98,46 +113,46 @@ export const updateProductServices = async (req, res) => {
   }
 };
 
-/* GET LATEST DESCRIPTION BY CATEGORY */
+/* -------------------------------------------
+   GET LATEST DESCRIPTION BY CATEGORY
+--------------------------------------------*/
 export const getLatestCategoryDescription = async (req, res) => {
   try {
     const { name } = req.params;
 
-    // Find latest quotation that used this category
     const latest = await Quotation.findOne({
-      "productServices.category": name
+      "productServices.category": name,
     })
       .sort({ createdAt: -1 })
       .lean();
 
-    if (!latest) {
-      return res.json({ found: false });
-    }
+    if (!latest) return res.json({ found: false });
 
-    const ps = latest.productServices[0];
+    const ps = latest.productServices.find((p) => p.category === name);
 
     res.json({
       found: true,
-      description: ps.description,
+      description: ps?.description || "",
     });
   } catch (err) {
     res.status(500).json({ found: false, message: err.message });
   }
 };
 
-
-/* UPDATE FINANCIAL INVESTMENT */
+/* -------------------------------------------
+   UPDATE FINANCIAL INVESTMENT (SAFEST VERSION)
+--------------------------------------------*/
 export const updateFinancialInvestment = async (req, res) => {
   try {
     const items = req.body.financialInvestment;
 
-    if (!Array.isArray(items)) {
+    if (!Array.isArray(items))
       return res.status(400).json({
         success: false,
         message: "financialInvestment must be an array",
       });
-    }
 
+    // Validate items
     for (let i of items) {
       if (!i.item) return res.status(400).json({ message: "Item required" });
       if (isNaN(i.quantity) || i.quantity <= 0)
@@ -152,7 +167,7 @@ export const updateFinancialInvestment = async (req, res) => {
       return res.status(404).json({ message: "Quotation not found" });
 
     quotation.financialInvestment = items;
-    await quotation.save(); // triggers summary recalculation
+    await quotation.save(); // auto recalculation happens here
 
     res.json({
       success: true,
@@ -165,7 +180,9 @@ export const updateFinancialInvestment = async (req, res) => {
   }
 };
 
-/* UPDATE TERMS */
+/* -------------------------------------------
+   UPDATE TERMS
+--------------------------------------------*/
 export const updateTerms = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
@@ -183,7 +200,9 @@ export const updateTerms = async (req, res) => {
   }
 };
 
-/* BANK DETAILS */
+/* -------------------------------------------
+   UPDATE BANK DETAILS
+--------------------------------------------*/
 export const updateBankDetails = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
@@ -201,12 +220,14 @@ export const updateBankDetails = async (req, res) => {
   }
 };
 
-/* EXECUTIVE ASSIGN */
+/* -------------------------------------------
+   EXECUTIVE ASSIGN
+--------------------------------------------*/
 export const assignExecutive = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
-      { executives: req.body.executives },
+      { executives: req.body.executives || [] },
       { new: true }
     );
 
@@ -219,14 +240,15 @@ export const assignExecutive = async (req, res) => {
   }
 };
 
-/* PDF TEMPLATE */
+/* -------------------------------------------
+   ASSIGN PDF TEMPLATE
+--------------------------------------------*/
 export const assignPDFTemplate = async (req, res) => {
   try {
     const t = req.body.pdfTemplate;
 
-    if (!t || !t.fileUrl) {
+    if (!t || !t.fileUrl)
       return res.status(400).json({ message: "fileUrl missing" });
-    }
 
     const fullUrl = t.fileUrl.startsWith("http")
       ? t.fileUrl
@@ -254,12 +276,38 @@ export const assignPDFTemplate = async (req, res) => {
   }
 };
 
-/* FULL UPDATE */
+/* -------------------------------------------
+   UPDATE PROPOSAL FOR
+--------------------------------------------*/
+export const updateProposalFor = async (req, res) => {
+  try {
+    const quotation = await Quotation.findByIdAndUpdate(
+      req.params.id,
+      { proposalFor: req.body.proposalFor?.trim() || "" },
+      { new: true }
+    );
+
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
+    res.json({
+      success: true,
+      message: "Proposal For updated",
+      data: quotation,
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
+/* -------------------------------------------
+   FULL UPDATE
+--------------------------------------------*/
 export const updateQuotation = async (req, res) => {
   try {
     const quotation = await Quotation.findByIdAndUpdate(
       req.params.id,
-      req.body,
+      { ...req.body },
       { new: true }
     );
 
@@ -272,7 +320,9 @@ export const updateQuotation = async (req, res) => {
   }
 };
 
-/* DELETE */
+/* -------------------------------------------
+   DELETE
+--------------------------------------------*/
 export const deleteQuotation = async (req, res) => {
   try {
     const deleted = await Quotation.findByIdAndDelete(req.params.id);
@@ -286,6 +336,9 @@ export const deleteQuotation = async (req, res) => {
   }
 };
 
+/* -------------------------------------------
+   SAVE GENERATED PDF
+--------------------------------------------*/
 export const saveGeneratedPdf = async (req, res) => {
   try {
     if (!req.file) return res.status(400).json({ message: "PDF file missing" });
@@ -294,9 +347,8 @@ export const saveGeneratedPdf = async (req, res) => {
     if (!quotation)
       return res.status(404).json({ message: "Quotation not found" });
 
-    // Save generated PDF
     quotation.generatedPdf = {
-      quotationNumber: quotation.quotationNumber, // ⭐ Add this
+      quotationNumber: quotation.quotationNumber,
       fileName: req.file.filename,
       fileUrl: `/uploads/generated/${req.file.filename}`,
     };
@@ -306,10 +358,9 @@ export const saveGeneratedPdf = async (req, res) => {
     res.json({
       success: true,
       message: "Generated PDF saved",
-      finalPdf: quotation.generatedPdf, // ⭐ Return inside finalPdf
+      finalPdf: quotation.generatedPdf,
     });
   } catch (err) {
     res.status(500).json({ message: err.message });
   }
 };
-

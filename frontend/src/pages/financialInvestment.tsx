@@ -63,22 +63,18 @@ const FinancialInvestment = () => {
     );
   }
 
-  // -----------------------------------------
-  // Load items from localStorage or state
-  // -----------------------------------------
   const [items, setItems] = useState<ItemRow[]>(() => {
     const stored = localStorage.getItem("financialItems");
     return stored ? JSON.parse(stored) : state.financialInvestment || [];
   });
 
-  // Persist items to localStorage on change
   useEffect(() => {
     localStorage.setItem("financialItems", JSON.stringify(items));
     localStorage.setItem("quotationId", quotationId);
   }, [items, quotationId]);
 
   /* -----------------------------------------
-     ADD ITEM
+     ADD / REMOVE ITEM
   ------------------------------------------*/
   const addItem = () => {
     setItems((prev) => [
@@ -87,38 +83,39 @@ const FinancialInvestment = () => {
     ]);
   };
 
-  /* -----------------------------------------
-     REMOVE ITEM
-  ------------------------------------------*/
   const removeItem = (idx: number) => {
     setItems((prev) => prev.filter((_, index) => index !== idx));
   };
 
   /* -----------------------------------------
-     UPDATE ITEM FIELDS
+     UPDATE ITEM (RESPONSIVE LOGIC)
   ------------------------------------------*/
-  const updateItem = (idx: number, field: string, value: string | number) => {
+  const updateItem = (idx: number, field: string, value: any) => {
     const updated = [...items];
+    const item = updated[idx];
 
     if (field === "item") {
       const selected = ITEMS.find((i) => i.name === value);
-      updated[idx].item = String(value);
-      updated[idx].rate = selected?.price || 0;
-    } else if (field === "quantity") {
-      updated[idx].quantity = Number(value);
+      item.item = value;
+      item.rate = selected?.price || 0;
     }
 
-    updated[idx].tax = Number(
-      (updated[idx].quantity * updated[idx].rate * 0.05).toFixed(2)
-    );
-    updated[idx].total =
-      updated[idx].quantity * updated[idx].rate + updated[idx].tax;
+    if (field === "quantity") {
+      item.quantity = Number(value);
+    }
+
+    if (field === "rate") {
+      item.rate = Number(value);
+    }
+
+    item.tax = Number((item.quantity * item.rate * 0.05).toFixed(2));
+    item.total = item.quantity * item.rate + item.tax;
 
     setItems(updated);
   };
 
   /* -----------------------------------------
-     CALCULATIONS
+     SUMMARY
   ------------------------------------------*/
   const subtotal = items.reduce((sum, i) => sum + i.quantity * i.rate, 0);
   const totalTax = items.reduce((sum, i) => sum + i.tax, 0);
@@ -127,57 +124,52 @@ const FinancialInvestment = () => {
   /* -----------------------------------------
      NEXT HANDLER
   ------------------------------------------*/
-const handleNext = async () => {
-  if (items.length === 0) {
-    alert("Add at least one item!");
-    return;
-  }
+  const handleNext = async () => {
+    if (items.length === 0) {
+      alert("Add at least one item!");
+      return;
+    }
 
-  const payload = {
-    financialInvestment: items,
+    try {
+      await api.put(`/quotations/${quotationId}/financial`, {
+        financialInvestment: items,
+      });
+
+      navigate("/executive-assignment", {
+        state: { ...state, quotationId, financialInvestment: items },
+      });
+    } catch (err) {
+      console.error("Save error:", err);
+      alert("Failed to save financial items.");
+    }
   };
 
-  try {
-    // ✔ FIXED: correct API endpoint
-    const res = await api.put(`/quotations/financial/${quotationId}`, payload);
-
-    console.log("Financial saved:", res.data);
-
-    navigate("/executive-assignment", {
-      state: {
-        ...state,
-        quotationId,
-        financialInvestment: items,
-      },
-    });
-  } catch (err) {
-    console.error("Save error:", err);
-    alert("Failed to save financial items.");
-  }
-};
-
+  /* -----------------------------------------
+     RENDER UI (100% Responsive)
+  ------------------------------------------*/
   return (
     <div className="min-h-screen flex flex-col bg-gray-50">
       {/* HEADER */}
-      <div className="bg-teal-600 text-white py-10 text-center shadow-md">
-        <h1 className="text-3xl font-semibold tracking-wide">
+      <div className="bg-teal-600 text-white py-8 md:py-10 text-center shadow-md">
+        <h1 className="text-2xl md:text-3xl font-semibold tracking-wide">
           Financial Investment (AED)
         </h1>
       </div>
 
       {/* MAIN CONTENT */}
-      <div className="max-w-6xl mx-auto p-4 sm:p-6 w-full flex-1 space-y-10">
-        <div className="bg-white shadow-lg rounded-lg p-4 sm:p-6 border-l-4 border-teal-700">
+      <div className="max-w-6xl mx-auto p-4 md:p-6 w-full flex-1 space-y-10">
+        {/* TABLE WRAPPER */}
+        <div className="bg-white shadow-lg rounded-lg p-4 md:p-6 border-l-4 border-teal-700">
           <button
             onClick={addItem}
-            className="bg-teal-600 text-white px-5 py-2 rounded-md flex items-center gap-2 mb-6 hover:bg-teal-700 duration-150"
+            className="bg-teal-600 text-white px-4 py-2 md:px-5 md:py-2 rounded-md flex items-center gap-2 mb-5 hover:bg-teal-700"
           >
             <Plus size={18} /> Add New Item
           </button>
 
-          {/* TABLE */}
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[750px]">
+          {/* DESKTOP/TABLET TABLE */}
+          <div className="hidden md:block overflow-x-auto">
+            <table className="w-full min-w-[900px]">
               <thead>
                 <tr className="bg-teal-700 text-white text-sm">
                   <th className="px-4 py-2">S.No</th>
@@ -185,7 +177,7 @@ const handleNext = async () => {
                   <th className="px-4 py-2">Qty</th>
                   <th className="px-4 py-2">Rate (AED)</th>
                   <th className="px-4 py-2">Tax (5%)</th>
-                  <th className="px-4 py-2">Total (AED)</th>
+                  <th className="px-4 py-2">Total</th>
                   <th></th>
                 </tr>
               </thead>
@@ -198,17 +190,13 @@ const handleNext = async () => {
                     </td>
                   </tr>
                 ) : (
-                  items.map((item, idx) => (
-                    <tr
-                      key={idx}
-                      className="text-center border-b hover:bg-gray-50 text-sm"
-                    >
+                  items.map((it, idx) => (
+                    <tr key={idx} className="text-center border-b text-sm">
                       <td className="py-3">{idx + 1}</td>
 
-                      {/* ITEM SELECT */}
                       <td className="px-2 py-2">
                         <select
-                          value={item.item}
+                          value={it.item}
                           onChange={(e) =>
                             updateItem(idx, "item", e.target.value)
                           }
@@ -223,12 +211,11 @@ const handleNext = async () => {
                         </select>
                       </td>
 
-                      {/* QUANTITY */}
                       <td className="px-2 py-2">
                         <input
                           type="number"
                           min={1}
-                          value={item.quantity}
+                          value={it.quantity}
                           onChange={(e) =>
                             updateItem(idx, "quantity", e.target.value)
                           }
@@ -236,9 +223,25 @@ const handleNext = async () => {
                         />
                       </td>
 
-                      <td>AED {item.rate.toFixed(2)}</td>
-                      <td>AED {item.tax.toFixed(2)}</td>
-                      <td>AED {item.total.toFixed(2)}</td>
+                      <td className="px-2 py-2">
+                        <input
+                          type="number"
+                          min={0}
+                          value={it.rate}
+                          onChange={(e) =>
+                            updateItem(idx, "rate", e.target.value)
+                          }
+                          className="w-full border rounded-md p-2 text-center"
+                        />
+                      </td>
+
+                      <td className="text-teal-700 font-semibold">
+                        AED {it.tax.toFixed(2)}
+                      </td>
+
+                      <td className="font-semibold">
+                        AED {it.total.toFixed(2)}
+                      </td>
 
                       <td>
                         <button
@@ -254,48 +257,127 @@ const handleNext = async () => {
               </tbody>
             </table>
           </div>
+
+          {/* MOBILE VIEW (Cards) */}
+          <div className="md:hidden space-y-4">
+            {items.length === 0 ? (
+              <p className="text-center text-gray-500">No items added</p>
+            ) : (
+              items.map((it, idx) => (
+                <div
+                  key={idx}
+                  className="border rounded-lg p-4 shadow-sm bg-gray-50"
+                >
+                  <div className="flex justify-between mb-2">
+                    <h3 className="font-semibold text-teal-700">
+                      Item {idx + 1}
+                    </h3>
+                    <button
+                      onClick={() => removeItem(idx)}
+                      className="text-red-500 hover:text-red-700"
+                    >
+                      <Trash size={18} />
+                    </button>
+                  </div>
+
+                  <div className="space-y-3">
+                    <div>
+                      <label>Description</label>
+                      <select
+                        value={it.item}
+                        onChange={(e) =>
+                          updateItem(idx, "item", e.target.value)
+                        }
+                        className="w-full border rounded-md p-2"
+                      >
+                        <option value="">Select Item</option>
+                        {ITEMS.map((i) => (
+                          <option key={i.name} value={i.name}>
+                            {i.name}
+                          </option>
+                        ))}
+                      </select>
+                    </div>
+
+                    <div>
+                      <label>Quantity</label>
+                      <input
+                        type="number"
+                        min={1}
+                        value={it.quantity}
+                        onChange={(e) =>
+                          updateItem(idx, "quantity", e.target.value)
+                        }
+                        className="w-full border rounded-md p-2"
+                      />
+                    </div>
+
+                    <div>
+                      <label>Rate (AED)</label>
+                      <input
+                        type="number"
+                        min={0}
+                        value={it.rate}
+                        onChange={(e) =>
+                          updateItem(idx, "rate", e.target.value)
+                        }
+                        className="w-full border rounded-md p-2"
+                      />
+                    </div>
+
+                    <p className="text-sm">
+                      <strong>Tax:</strong> AED {it.tax.toFixed(2)}
+                    </p>
+                    <p className="font-semibold">
+                      <strong>Total:</strong> AED {it.total.toFixed(2)}
+                    </p>
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
         </div>
 
         {/* SUMMARY */}
-        <div className="bg-white shadow-lg rounded-lg p-4 sm:p-6">
-          <p className="flex justify-between text-sm sm:text-base">
+        <div className="bg-white shadow-lg rounded-lg p-4 md:p-6">
+          <div className="flex justify-between text-sm md:text-base">
             <span>Subtotal:</span>
             <span>AED {subtotal.toFixed(2)}</span>
-          </p>
+          </div>
 
-          <p className="flex justify-between text-red-600 text-sm sm:text-base">
+          <div className="flex justify-between text-red-600 text-sm md:text-base">
             <span>VAT (5%):</span>
             <span>AED {totalTax.toFixed(2)}</span>
-          </p>
+          </div>
 
           <hr className="my-3" />
 
-          <p className="flex justify-between text-lg sm:text-xl font-bold">
+          <div className="flex justify-between text-lg md:text-xl font-bold">
             <span>Grand Total:</span>
             <span>AED {grandTotal.toFixed(2)}</span>
-          </p>
+          </div>
         </div>
-      </div>
 
-      {/* FOOTER BUTTONS */}
-      <div className="max-w-6xl mx-auto p-6 flex flex-col sm:flex-row justify-between gap-4">
-        <button
-          onClick={() =>
-            navigate("/products-services", {
-              state: { ...state, quotationId, financialInvestment: items },
-            })
-          }
-          className="px-8 py-3 bg-teal-600 text-white rounded-lg flex items-center justify-center gap-2 hover:bg-teal-700 duration-150"
-        >
-          <GrFormPreviousLink /> Previous
-        </button>
+        {/* BUTTONS */}
+        <div className="max-w-6xl mx-auto px-4 py-2 flex flex-col sm:flex-row justify-between gap-4">
+          <button
+            onClick={() =>
+              navigate("/products-services", {
+                state: { ...state, quotationId, financialInvestment: items },
+              })
+            }
+            className="px-6 py-3 bg-teal-600 text-white rounded-lg flex items-center justify-center gap-2 hover:bg-teal-700"
+          >
+            <GrFormPreviousLink /> Previous
+          </button>
 
-        <button
-          onClick={handleNext}
-          className="px-8 py-3 bg-teal-600 text-white rounded-lg flex items-center justify-center gap-2 hover:bg-teal-700 duration-150"
-        >
-          Next <GrFormNextLink />
-        </button>
+          <button
+            onClick={handleNext}
+            className="px-6 py-3 bg-teal-600 text-white rounded-lg flex items-center justify-center gap-2 hover:bg-teal-700"
+          >
+            Next <GrFormNextLink />
+          </button>
+        </div>
       </div>
     </div>
   );

@@ -16,7 +16,6 @@ import FinalQuotationSummary from "../components/quotationSummary";
 /* ---------------------------------------
    TYPES
 ----------------------------------------*/
-
 interface Executive {
   _id?: string;
   name: string;
@@ -40,6 +39,7 @@ interface Quotation {
   validUntil: string;
   customer: any;
   bankDetails: any;
+  proposalFor?: string;
   terms: {
     notes?: string;
     payment?: string;
@@ -53,20 +53,18 @@ interface Quotation {
 
 interface LocationState {
   quotationId: string;
-  [key: string]: any;
 }
 
 /* ---------------------------------------
    COMPONENT
 ----------------------------------------*/
-
 const ExecutiveAssignment = () => {
   const navigate = useNavigate();
-  const location = useLocation();
-  const state = (location.state || {}) as LocationState;
+  const { state } = useLocation();
+  const locationState = (state || {}) as LocationState;
 
   const quotationId =
-    state.quotationId || localStorage.getItem("quotationId") || "";
+    locationState.quotationId || localStorage.getItem("quotationId") || "";
 
   if (!quotationId) {
     return (
@@ -80,24 +78,20 @@ const ExecutiveAssignment = () => {
   const [executives, setExecutives] = useState<Executive[]>([]);
   const [selectedExecutiveIndex, setSelectedExecutiveIndex] = useState<
     number | null
-  >(state.selectedExecutiveIndex ?? null);
+  >(null);
 
   const [templates, setTemplates] = useState<TemplateFile[]>([]);
   const [selectedTemplateIndex, setSelectedTemplateIndex] = useState<
     number | null
-  >(state.selectedTemplateIndex ?? null);
+  >(null);
 
   const [quotation, setQuotation] = useState<Quotation | null>(null);
 
-  /* TERMS STATE */
-  const [notes, setNotes] = useState<string>(state.notes ?? "");
-  const [payment, setPayment] = useState<string>(
-    state.payment ?? "Net 30 Days"
-  );
-  const [warranty, setWarranty] = useState<string>(state.warranty ?? "1 Year");
-  const [additionalInfo, setAdditionalInfo] = useState<string>(
-    state.additionalInfo ?? ""
-  );
+  /* TERMS */
+  const [notes, setNotes] = useState("");
+  const [payment, setPayment] = useState("Net 30 Days");
+  const [warranty, setWarranty] = useState("1 Year");
+  const [additionalInfo, setAdditionalInfo] = useState("");
 
   const sanitizeFinancialSummary = (summary: any) => ({
     items: summary?.items ?? 0,
@@ -118,16 +112,18 @@ const ExecutiveAssignment = () => {
   useEffect(() => {
     getQuotationById(quotationId)
       .then((res) => {
-        setQuotation(res.data);
-        setNotes(res.data.terms?.notes ?? "");
-        setPayment(res.data.terms?.payment ?? "Net 30 Days");
-        setWarranty(res.data.terms?.warranty ?? "1 Year");
-        setAdditionalInfo(res.data.terms?.additionalInfo ?? "");
+        const q: Quotation = res.data;
+        setQuotation(q);
+
+        setNotes(q.terms?.notes ?? "");
+        setPayment(q.terms?.payment ?? "Net 30 Days");
+        setWarranty(q.terms?.warranty ?? "1 Year");
+        setAdditionalInfo(q.terms?.additionalInfo ?? "");
       })
       .catch((err) => console.error("Error loading quotation:", err));
   }, [quotationId]);
 
-  /* FETCH PDF TEMPLATES */
+  /* FETCH TEMPLATES */
   useEffect(() => {
     api
       .get("/templates")
@@ -137,43 +133,29 @@ const ExecutiveAssignment = () => {
 
   /* SAVE EXECUTIVE */
   const handleSaveExecutive = async () => {
-    if (selectedExecutiveIndex === null) {
-      alert("Please select an executive!");
-      return false;
-    }
+    if (selectedExecutiveIndex === null) return false;
+
     try {
       await assignExecutive(quotationId, [executives[selectedExecutiveIndex]]);
-      const updated = await getQuotationById(quotationId);
-      setQuotation(updated.data);
       return true;
     } catch (err) {
       console.error(err);
-      alert("Failed to save executive");
       return false;
     }
   };
 
-const handleSaveTemplate = async () => {
-  if (selectedTemplateIndex === null) {
-    alert("Please select a PDF template!");
-    return false;
-  }
-  try {
-    const template = templates[selectedTemplateIndex];
+  /* SAVE TEMPLATE */
+  const handleSaveTemplate = async () => {
+    if (selectedTemplateIndex === null) return false;
 
-    await assignPDFTemplate(quotationId, template);
-
-    const updated = await getQuotationById(quotationId);
-    setQuotation(updated.data);
-
-    return true;
-  } catch (err) {
-    console.error("TEMPLATE SAVE ERROR:", err);
-    alert("Failed to save template");
-    return false;
-  }
-};
-
+    try {
+      await assignPDFTemplate(quotationId, templates[selectedTemplateIndex]);
+      return true;
+    } catch (err) {
+      console.error("TEMPLATE SAVE ERROR:", err);
+      return false;
+    }
+  };
 
   /* SAVE TERMS */
   const handleSaveTerms = async () => {
@@ -185,10 +167,12 @@ const handleSaveTemplate = async () => {
     });
   };
 
-  /* EDIT PDF */
+  /* ---------------------------------------
+     ⭐ CORRECTED handleEditPDF FUNCTION
+  ----------------------------------------*/
   const handleEditPDF = async () => {
     if (selectedExecutiveIndex === null || selectedTemplateIndex === null) {
-      alert("Please select both executive and template before continuing!");
+      alert("Please select both an executive and a template!");
       return;
     }
 
@@ -198,10 +182,15 @@ const handleSaveTemplate = async () => {
 
     if (!okExec || !okTemplate) return;
 
+    // ⭐ Fetch latest updated quotation
+    const updatedQuotationResponse = await getQuotationById(quotationId);
+    const freshQuotation = updatedQuotationResponse.data;
+
+    // ⭐ Navigate with fully updated data
     navigate("/pdf-editor", {
       state: {
         quotationId,
-        quotation,
+        quotation: freshQuotation,
         executive: executives[selectedExecutiveIndex],
         template: templates[selectedTemplateIndex],
         fileUrl: templates[selectedTemplateIndex].fileUrl,
@@ -209,6 +198,7 @@ const handleSaveTemplate = async () => {
         payment,
         warranty,
         additionalInfo,
+        proposalFor: freshQuotation.proposalFor,
       },
     });
   };
@@ -225,14 +215,14 @@ const handleSaveTemplate = async () => {
       </div>
 
       <div className="w-full max-w-7xl mx-auto p-6 space-y-10 flex-1">
-        {/* EXECUTIVES LIST */}
+        {/* EXECUTIVES */}
         <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700">
           <h2 className="text-xl font-semibold mb-6 text-slate-700">
             Select Executive
           </h2>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-6">
-            {executives.length > 0 ? (
+            {executives.length ? (
               executives.map((exec, idx) => (
                 <div
                   key={exec._id || idx}
@@ -258,7 +248,7 @@ const handleSaveTemplate = async () => {
           </div>
         </div>
 
-        {/* TERMS SECTION */}
+        {/* TERMS */}
         <div className="bg-white shadow-lg rounded-lg p-10 border-l-4 border-teal-700">
           <h2 className="text-xl font-semibold text-slate-700 mb-8">
             Terms & Additional Information
@@ -268,6 +258,7 @@ const handleSaveTemplate = async () => {
             <label className="block font-medium text-gray-700 mb-2">
               Special Terms & Conditions
             </label>
+
             <textarea
               value={notes}
               onChange={(e) => setNotes(e.target.value)}
@@ -330,6 +321,7 @@ const handleSaveTemplate = async () => {
             date={quotation.createdAt.slice(0, 10)}
             validUntil={quotation.validUntil}
             status={quotation.status}
+            proposalFor={quotation.proposalFor || "-"}
             customer={quotation.customer}
             productServices={quotation.productServices}
             executives={
@@ -345,14 +337,14 @@ const handleSaveTemplate = async () => {
           />
         )}
 
-        {/* TEMPLATES */}
+        {/* TEMPLATE SELECT */}
         <div className="bg-white shadow-lg rounded-lg p-8 border-l-4 border-teal-700">
           <h2 className="text-xl font-semibold mb-6 text-slate-700">
             Select PDF Template
           </h2>
 
           <div className="grid sm:grid-cols-2 md:grid-cols-3 gap-6">
-            {templates.length > 0 ? (
+            {templates.length ? (
               templates.map((template, idx) => (
                 <div
                   key={template._id}
@@ -365,10 +357,14 @@ const handleSaveTemplate = async () => {
                 >
                   <div
                     className="w-full h-40 flex items-center justify-center bg-gray-100"
-                    onClick={() => window.open(template.fileUrl, "_blank")}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      window.open(template.fileUrl, "_blank");
+                    }}
                   >
                     <FileText className="h-12 w-12 text-gray-400" />
                   </div>
+
                   <div className="p-4 text-center">
                     <h3 className="font-semibold text-lg">{template.name}</h3>
                   </div>
@@ -380,13 +376,12 @@ const handleSaveTemplate = async () => {
           </div>
         </div>
 
-        {/* FOOTER BUTTONS */}
+        {/* BUTTONS */}
         <div className="flex flex-col sm:flex-row justify-start gap-4 mt-6">
           <button
             onClick={() =>
               navigate("/financial-investment", {
                 state: {
-                  ...state,
                   quotationId,
                   notes,
                   payment,

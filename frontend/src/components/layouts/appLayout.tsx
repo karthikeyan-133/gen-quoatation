@@ -14,7 +14,7 @@ const AppLayout: React.FC<AppLayoutProps> = ({ children }) => {
       <AppHeader />
 
       {/* Main Content */}
-      <main className="flex-1 max-w-7xl mx-auto w-full px-4 md:px-6 py-6">
+      <main className="flex-1 mx-auto w-full px-4 md:px-6 py-6">
         {children}
       </main>
     </div>
