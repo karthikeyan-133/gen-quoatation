@@ -1,3 +1,4 @@
+// src/App.tsx
 import { BrowserRouter, Routes, Route } from "react-router-dom";
 import {
   CustomerDetails,
@@ -23,7 +24,6 @@ function App() {
       <AppLayout>
         <Routes>
           <Route path="/" element={<Quotation />} />
-
           <Route path="/customer-details" element={<CustomerDetails />} />
           <Route path="/products-services" element={<ProductServices />} />
           <Route
@@ -34,7 +34,6 @@ function App() {
             path="/executive-assignment"
             element={<ExecutiveAssignment />}
           />
-
           <Route path="/create-executive" element={<CreateExecutive />} />
           <Route path="/executives" element={<Executives />} />
           <Route path="/quotation-details" element={<QuotationDetails />} />

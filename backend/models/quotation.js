@@ -120,4 +120,5 @@ quotationSchema.pre("save", function (next) {
   next();
 });
 
-export default mongoose.model("Quotation", quotationSchema);
+const Quotation = mongoose.model("Quotation", quotationSchema);
+export default Quotation;

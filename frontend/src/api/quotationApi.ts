@@ -15,10 +15,13 @@ export const updateCustomer = async (id: string, customer: any) =>
 
 /* PRODUCT / SERVICES */
 export const updateProductServices = async (id: string, productServices: any) =>
-  (await api.put(`/quotations/${id}/product-services`, { productServices }))
-    .data;
+  (
+    await api.put(`/quotations/${id}/product-services`, {
+      productServices,
+    })
+  ).data;
 
-/* FINANCIAL (UPDATED ROUTE) */
+/* FINANCIAL */
 export const updateFinancialInvestment = async (id: string, investment: any) =>
   (
     await api.put(`/quotations/financial/${id}`, {
@@ -61,8 +64,8 @@ export const assignPDFTemplate = async (id: string, template: any) => {
 export const getQuotationById = async (id: string) =>
   (await api.get(`/quotations/${id}`)).data;
 
+export const getQuotations = async () => (await api.get("/quotations")).data;
+
 /* DELETE */
 export const deleteQuotation = async (id: string) =>
   (await api.delete(`/quotations/${id}`)).data;
-
-export const getQuotations = async () => (await api.get("/quotations")).data;

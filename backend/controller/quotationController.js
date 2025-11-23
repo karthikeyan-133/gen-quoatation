@@ -1,15 +1,27 @@
+// controller/quotationController.js
 import Quotation from "../models/quotation.js";
 
 /* PAGE 1: NEXT NUMBER */
 export const getNextQuotationNumber = async (req, res) => {
   try {
-    const count = await Quotation.countDocuments();
-    const nextNumber = `QT-${String(count + 1).padStart(5, "0")}`;
-    res.json({ quotationNumber: nextNumber });
+    // Get the latest quotation by creation time
+    const lastQuotation = await Quotation.findOne().sort({ createdAt: -1 });
+
+    let nextNumber = 1;
+
+    if (lastQuotation) {
+      const lastNum = parseInt(lastQuotation.quotationNumber.split("-")[1]);
+      nextNumber = lastNum + 1;
+    }
+
+    const formatted = `QT-${String(nextNumber).padStart(5, "0")}`;
+
+    res.json({ quotationNumber: formatted });
   } catch (error) {
     res.status(500).json({ message: error.message });
   }
 };
+
 
 /* CREATE QUOTATION */
 export const createQuotation = async (req, res) => {
@@ -86,9 +98,7 @@ export const updateProductServices = async (req, res) => {
   }
 };
 
-/* ------------------------------------------------------
-   UPDATED FINANCIAL INVESTMENT — 100% FIXED
-------------------------------------------------------- */
+/* UPDATE FINANCIAL INVESTMENT */
 export const updateFinancialInvestment = async (req, res) => {
   try {
     const items = req.body.financialInvestment;
@@ -100,7 +110,6 @@ export const updateFinancialInvestment = async (req, res) => {
       });
     }
 
-    // Validate items
     for (let i of items) {
       if (!i.item) return res.status(400).json({ message: "Item required" });
       if (isNaN(i.quantity) || i.quantity <= 0)
@@ -115,8 +124,7 @@ export const updateFinancialInvestment = async (req, res) => {
       return res.status(404).json({ message: "Quotation not found" });
 
     quotation.financialInvestment = items;
-
-    await quotation.save(); // Auto recalculates summary
+    await quotation.save(); // triggers summary recalculation
 
     res.json({
       success: true,
@@ -128,7 +136,6 @@ export const updateFinancialInvestment = async (req, res) => {
     res.status(500).json({ message: err.message });
   }
 };
-
 
 /* UPDATE TERMS */
 export const updateTerms = async (req, res) => {

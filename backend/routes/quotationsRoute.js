@@ -1,3 +1,4 @@
+// routes/quotationsRoute.js
 import express from "express";
 import {
   getNextQuotationNumber,
@@ -36,7 +37,7 @@ router.put("/:id/customer", updateCustomer);
 router.put("/:id/product-services", updateProductServices);
 
 // PAGE 4
-router.put("/financial/:id", updateFinancialInvestment); // FIXED
+router.put("/financial/:id", updateFinancialInvestment);
 
 // PAGE 4B
 router.put("/:id/terms", updateTerms);
@@ -51,7 +52,7 @@ router.put("/:id/pdf-template", assignPDFTemplate);
 // DELETE
 router.delete("/:id", deleteQuotation);
 
-// MUST BE LAST
+// FULL UPDATE (must be last)
 router.put("/:id", updateQuotation);
 
 export default router;

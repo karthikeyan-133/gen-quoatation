@@ -1,5 +1,4 @@
-// src/context/QuotationContext.tsx
-import { createContext, useContext, useState } from "react";
+import { createContext, useContext, useState, useEffect } from "react";
 import type { ReactNode } from "react";
 
 export interface QuotationDraft {
@@ -28,20 +27,39 @@ const QuotationContext = createContext<QuotationContextProps | undefined>(
 );
 
 export const QuotationProvider = ({ children }: { children: ReactNode }) => {
-  const [draft, setDraft] = useState<QuotationDraft>({
+  const defaultDraft: QuotationDraft = {
     quotationNumber: "",
     quotationDate: new Date().toISOString().slice(0, 10),
     validUntil: "",
     status: "Draft",
+  };
+
+  const [draft, setDraft] = useState<QuotationDraft>(() => {
+    const saved = localStorage.getItem("quotationDraft");
+    return saved ? JSON.parse(saved) : defaultDraft;
   });
 
-  const resetDraft = () =>
-    setDraft({
-      quotationNumber: "",
-      quotationDate: new Date().toISOString().slice(0, 10),
-      validUntil: "",
-      status: "Draft",
-    });
+  useEffect(() => {
+    const {
+      quotationNumber,
+      quotationId,
+      customer,
+      productServices,
+      financialInvestment,
+      terms,
+      bankDetails,
+      executives,
+      pdfTemplate,
+      ...safeFields
+    } = draft;
+
+    localStorage.setItem("quotationDraft", JSON.stringify(safeFields));
+  }, [draft]);
+
+  const resetDraft = () => {
+    localStorage.clear();
+    setDraft(defaultDraft);
+  };
 
   return (
     <QuotationContext.Provider value={{ draft, setDraft, resetDraft }}>
