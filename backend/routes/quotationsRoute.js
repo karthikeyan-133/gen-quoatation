@@ -15,7 +15,9 @@ import {
   updateTerms,
   updateBankDetails,
   getLatestCategoryDescription,
+  saveGeneratedPdf,
 } from "../controller/quotationController.js";
+import generatedPdf from "../middleware/generatedPdf.js";
 
 const router = express.Router();
 
@@ -51,6 +53,8 @@ router.put("/:id/bank-details", updateBankDetails);
 // PAGE 5
 router.put("/:id/executive", assignExecutive);
 router.put("/:id/pdf-template", assignPDFTemplate);
+
+router.post("/:id/generated-pdf", generatedPdf.single("pdf"), saveGeneratedPdf);
 
 // DELETE
 router.delete("/:id", deleteQuotation);

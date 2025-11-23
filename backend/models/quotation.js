@@ -1,4 +1,3 @@
-// models/quotation.js
 import mongoose from "mongoose";
 
 /* FINANCIAL LINE ITEM */
@@ -34,7 +33,7 @@ const bankDetailsSchema = new mongoose.Schema({
   ibanNumber: { type: String, default: "AE800400 000192060 557001" },
 });
 
-/* STORED PDF TEMPLATE */
+/* TEMPLATE FILE */
 const pdfTemplateSchema = new mongoose.Schema({
   name: String,
   fileName: String,
@@ -71,6 +70,14 @@ const quotationSchema = new mongoose.Schema(
 
     pdfTemplate: { type: pdfTemplateSchema, default: null },
 
+    pdfTemplate: { type: pdfTemplateSchema, default: null },
+
+    generatedPdf: {
+      quotationNumber: String,
+      fileName: String,
+      fileUrl: String,
+    },
+
     financialInvestment: { type: [itemSchema], default: [] },
 
     financialSummary: {
@@ -98,8 +105,8 @@ quotationSchema.methods.recalculateFinancialSummary = function () {
   let tax = 0;
 
   this.financialInvestment.forEach((item) => {
-    const itemSubtotal = Number(item.quantity) * Number(item.rate);
-    const itemTax = Number(item.tax) || 0;
+    const itemSubtotal = item.quantity * item.rate;
+    const itemTax = item.tax || 0;
 
     item.total = itemSubtotal + itemTax;
 
@@ -120,5 +127,4 @@ quotationSchema.pre("save", function (next) {
   next();
 });
 
-const Quotation = mongoose.model("Quotation", quotationSchema);
-export default Quotation;
+export default mongoose.model("Quotation", quotationSchema);

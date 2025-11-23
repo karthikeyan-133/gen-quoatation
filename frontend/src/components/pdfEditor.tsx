@@ -8,6 +8,7 @@ import React, { useEffect, useRef, useState } from "react";
 import { useLocation } from "react-router-dom";
 import { PDFDocument, StandardFonts, rgb, PDFFont } from "pdf-lib";
 import { Document, Page, pdfjs } from "react-pdf";
+import { uploadGeneratedPdf } from "../api/quotationApi";
 
 pdfjs.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjs.version}/pdf.worker.min.js`;
 
@@ -50,7 +51,7 @@ type PageMeta = {
 const PDFEditor: FC = () => {
   const { state } = useLocation();
   const rawFileUrl: string = (state as any)?.fileUrl || FALLBACK_FILE;
-  // Normalize fileUrl: accept both "/uploads/..." and "http://..."
+
   const fileUrl =
     rawFileUrl.startsWith("http://") || rawFileUrl.startsWith("https://")
       ? rawFileUrl
@@ -92,7 +93,6 @@ const PDFEditor: FC = () => {
     startYpos: number;
   } | null>(null);
 
-  // Containers for each PDF page (wrapper div, not canvas)
   const pageContainersRef = useRef<Record<number, HTMLDivElement | null>>({});
 
   // ---------------- FIELDS ----------------
@@ -219,7 +219,6 @@ Phone: ${quotation.executives[0].phone}`
       text: quotation.bankDetails?.ibanNumber,
     },
   ];
-
 
   // ---------------- DRAG START ----------------
   const onFieldDragStart = (e: ReactDragEvent<HTMLDivElement>, f: any) => {
@@ -372,7 +371,6 @@ Phone: ${quotation.executives[0].phone}`
       if (tableDragRef.current) {
         const { offsetX, offsetY } = tableDragRef.current;
 
-        // Snap to whichever page wrapper we end on
         for (const pageKey of Object.keys(pageContainersRef.current)) {
           const pageNum = Number(pageKey);
           const container = pageContainersRef.current[pageNum];
@@ -451,7 +449,7 @@ Phone: ${quotation.executives[0].phone}`
     });
   };
 
-  // ---------------- EXPORT PDF ----------------
+  // ---------------- HELPERS FOR EXPORT & SAVE ----------------
   const hexToRgb = (hex: string) => {
     const h = hex.replace("#", "");
     const bigint = parseInt(h, 16);
@@ -486,94 +484,133 @@ Phone: ${quotation.executives[0].phone}`
     return fonts.courier;
   };
 
-  const downloadPDF = async () => {
-    const res = await fetch(fileUrl);
-    const bytes = await res.arrayBuffer();
-    const pdfDoc = await PDFDocument.load(bytes);
+  // 🔹 Upload generated PDF bytes to backend
+  const uploadAndSave = async (bytes: Uint8Array) => {
+    if (!quotation?._id) {
+      console.error("Missing quotation _id, cannot save PDF");
+      return;
+    }
 
-    // embed fonts
-    const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
-    const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
-    const helveticaItalic = await pdfDoc.embedFont(
-      StandardFonts.HelveticaOblique
-    );
-    const helveticaBoldItalic = await pdfDoc.embedFont(
-      StandardFonts.HelveticaBoldOblique
-    );
+    const fileName = quotation.quotationNumber?.trim() || "Quotation";
 
-    const times = await pdfDoc.embedFont(StandardFonts.TimesRoman);
-    const timesBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
-    const timesItalic = await pdfDoc.embedFont(StandardFonts.TimesRomanItalic);
-    const timesBoldItalic = await pdfDoc.embedFont(
-      StandardFonts.TimesRomanBoldItalic
-    );
-
-    const courier = await pdfDoc.embedFont(StandardFonts.Courier);
-    const courierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
-    const courierItalic = await pdfDoc.embedFont(StandardFonts.CourierOblique);
-    const courierBoldItalic = await pdfDoc.embedFont(
-      StandardFonts.CourierBoldOblique
-    );
-
-    const fonts = {
-      helvetica,
-      helveticaBold,
-      helveticaItalic,
-      helveticaBoldItalic,
-      times,
-      timesBold,
-      timesItalic,
-      timesBoldItalic,
-      courier,
-      courierBold,
-      courierItalic,
-      courierBoldItalic,
-    };
-
-    // draw all fields
-    placed.forEach((item) => {
-      const page = pdfDoc.getPage(item.page - 1);
-      const meta = pageMetas.find((p) => p.pageNumber === item.page);
-      const scale = meta?.scale || 1;
-
-      const color = hexToRgb(item.color);
-      const font = pickFont(item.fontFamily, item.bold, item.italic, fonts);
-
-      const x = item.x / scale;
-      const y = page.getHeight() - item.y / scale;
-
-      page.drawText(item.display, {
-        x,
-        y,
-        size: item.fontSize,
-        font,
-        color: rgb(color.r, color.g, color.b),
-      });
-
-      if (item.underline) {
-        const w = font.widthOfTextAtSize(item.display, item.fontSize);
-        page.drawLine({
-          start: { x, y: y - 2 },
-          end: { x: x + w, y: y - 2 },
-          thickness: 0.5,
-          color: rgb(color.r, color.g, color.b),
-        });
-      }
+    const blob = new Blob([new Uint8Array(bytes)], {
+      type: "application/pdf",
     });
-
-    // TODO: draw table into PDF using tableBlock if you want
-
-    const finalBytes = await pdfDoc.save();
-    const safeBytes = Array.from(finalBytes);
-
-    const blob = new Blob([new Uint8Array(safeBytes)], {
+    const file = new File([blob], `${fileName}.pdf`, {
       type: "application/pdf",
     });
 
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(blob);
-    link.download = "Quotation.pdf";
-    link.click();
+    try {
+      const res = await uploadGeneratedPdf(quotation._id, file);
+      console.log("Saved generated PDF:", res);
+      // Optional: you can show toast/snackbar here instead of alert
+      alert("PDF exported and saved successfully.");
+    } catch (err) {
+      console.error("Failed to upload generated PDF:", err);
+      alert("PDF downloaded but failed to save to server.");
+    }
+  };
+
+  // ---------------- EXPORT + SAVE PDF ----------------
+  const handleExportAndSave = async () => {
+    try {
+      const res = await fetch(fileUrl);
+      const bytes = await res.arrayBuffer();
+      const pdfDoc = await PDFDocument.load(bytes);
+
+      // embed fonts
+      const helvetica = await pdfDoc.embedFont(StandardFonts.Helvetica);
+      const helveticaBold = await pdfDoc.embedFont(StandardFonts.HelveticaBold);
+      const helveticaItalic = await pdfDoc.embedFont(
+        StandardFonts.HelveticaOblique
+      );
+      const helveticaBoldItalic = await pdfDoc.embedFont(
+        StandardFonts.HelveticaBoldOblique
+      );
+
+      const times = await pdfDoc.embedFont(StandardFonts.TimesRoman);
+      const timesBold = await pdfDoc.embedFont(StandardFonts.TimesRomanBold);
+      const timesItalic = await pdfDoc.embedFont(
+        StandardFonts.TimesRomanItalic
+      );
+      const timesBoldItalic = await pdfDoc.embedFont(
+        StandardFonts.TimesRomanBoldItalic
+      );
+
+      const courier = await pdfDoc.embedFont(StandardFonts.Courier);
+      const courierBold = await pdfDoc.embedFont(StandardFonts.CourierBold);
+      const courierItalic = await pdfDoc.embedFont(
+        StandardFonts.CourierOblique
+      );
+      const courierBoldItalic = await pdfDoc.embedFont(
+        StandardFonts.CourierBoldOblique
+      );
+
+      const fonts = {
+        helvetica,
+        helveticaBold,
+        helveticaItalic,
+        helveticaBoldItalic,
+        times,
+        timesBold,
+        timesItalic,
+        timesBoldItalic,
+        courier,
+        courierBold,
+        courierItalic,
+        courierBoldItalic,
+      };
+
+      // draw all fields
+      placed.forEach((item) => {
+        const page = pdfDoc.getPage(item.page - 1);
+        const meta = pageMetas.find((p) => p.pageNumber === item.page);
+        const scale = meta?.scale || 1;
+
+        const color = hexToRgb(item.color);
+        const font = pickFont(item.fontFamily, item.bold, item.italic, fonts);
+
+        const x = item.x / scale;
+        const y = page.getHeight() - item.y / scale;
+
+        page.drawText(item.display, {
+          x,
+          y,
+          size: item.fontSize,
+          font,
+          color: rgb(color.r, color.g, color.b),
+        });
+
+        if (item.underline) {
+          const w = font.widthOfTextAtSize(item.display, item.fontSize);
+          page.drawLine({
+            start: { x, y: y - 2 },
+            end: { x: x + w, y: y - 2 },
+            thickness: 0.5,
+            color: rgb(color.r, color.g, color.b),
+          });
+        }
+      });
+
+      // TODO: draw table using tableBlock if needed
+
+      const finalBytes = await pdfDoc.save();
+      const uint8 = new Uint8Array(finalBytes);
+
+      // 1) Trigger download
+      const blob = new Blob([uint8], { type: "application/pdf" });
+      const link = document.createElement("a");
+      link.href = URL.createObjectURL(blob);
+      const downloadName = quotation.quotationNumber?.trim() || "Quotation";
+      link.download = `${downloadName}.pdf`;
+      link.click();
+
+      // 2) Upload & save to backend
+      await uploadAndSave(uint8);
+    } catch (err) {
+      console.error("Export error:", err);
+      alert("Failed to export PDF.");
+    }
   };
 
   const selectedItem =
@@ -598,10 +635,10 @@ Phone: ${quotation.executives[0].phone}`
           </div>
 
           <button
-            onClick={downloadPDF}
+            onClick={handleExportAndSave}
             className="bg-emerald-600 hover:bg-emerald-700 text-white px-4 py-2 rounded-full text-sm"
           >
-            Export PDF
+            Export & Save PDF
           </button>
         </div>
       </div>
@@ -919,7 +956,7 @@ Phone: ${quotation.executives[0].phone}`
                           className="overflow-auto p-2 bg-white"
                           style={{ height: tableBlock.height - 32 }}
                         >
-                          {/* Put your table preview here if needed */}
+                          {/* Table preview could be placed here */}
                         </div>
 
                         {/* Resize Handles */}

@@ -70,6 +70,18 @@ export const getQuotations = async () => (await api.get("/quotations")).data;
 export const deleteQuotation = async (id: string) =>
   (await api.delete(`/quotations/${id}`)).data;
 
-/* ⭐ NEW: GET LATEST DESCRIPTION BY CATEGORY */
+/* ⭐ GET LATEST DESCRIPTION BY CATEGORY */
 export const getLatestDescriptionByCategory = async (category: string) =>
   (await api.get(`/quotations/category/${category}/description`)).data;
+
+/* ⭐⭐ NEW — UPLOAD GENERATED PDF */
+export const uploadGeneratedPdf = async (id: string, pdfFile: File) => {
+  const form = new FormData();
+  form.append("pdf", pdfFile);
+
+  return (
+    await api.post(`/quotations/${id}/generated-pdf`, form, {
+      headers: { "Content-Type": "multipart/form-data" },
+    })
+  ).data;
+};

@@ -285,3 +285,31 @@ export const deleteQuotation = async (req, res) => {
     res.status(400).json({ message: "Invalid ID" });
   }
 };
+
+export const saveGeneratedPdf = async (req, res) => {
+  try {
+    if (!req.file) return res.status(400).json({ message: "PDF file missing" });
+
+    const quotation = await Quotation.findById(req.params.id);
+    if (!quotation)
+      return res.status(404).json({ message: "Quotation not found" });
+
+    // Save generated PDF
+    quotation.generatedPdf = {
+      quotationNumber: quotation.quotationNumber, // ⭐ Add this
+      fileName: req.file.filename,
+      fileUrl: `/uploads/generated/${req.file.filename}`,
+    };
+
+    await quotation.save();
+
+    res.json({
+      success: true,
+      message: "Generated PDF saved",
+      finalPdf: quotation.generatedPdf, // ⭐ Return inside finalPdf
+    });
+  } catch (err) {
+    res.status(500).json({ message: err.message });
+  }
+};
+
