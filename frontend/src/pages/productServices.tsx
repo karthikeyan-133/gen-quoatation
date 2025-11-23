@@ -56,7 +56,7 @@ const ProductServices = () => {
   }
 
   // -------------------------------------
-  // Load from state or localStorage
+  // Local states
   // -------------------------------------
   const [category, setCategory] = useState<string>(
     state.category || localStorage.getItem("category") || ""
@@ -71,7 +71,9 @@ const ProductServices = () => {
     state.delivery || localStorage.getItem("delivery") || "Standard Delivery"
   );
 
-  // Persist to localStorage on change
+  // -------------------------------------
+  // Persist values to localStorage
+  // -------------------------------------
   useEffect(() => {
     localStorage.setItem("category", category);
     localStorage.setItem("description", description);
@@ -80,7 +82,9 @@ const ProductServices = () => {
     localStorage.setItem("quotationId", quotationId);
   }, [category, description, timeline, delivery, quotationId]);
 
-  // Restore previous productServices if present
+  // -------------------------------------
+  // Restore previous values if coming back
+  // -------------------------------------
   useEffect(() => {
     if (state.productServices && state.productServices.length > 0) {
       const ps = state.productServices[0];
@@ -92,7 +96,33 @@ const ProductServices = () => {
   }, [state.productServices]);
 
   // -------------------------------------
-  // Next Button Handler
+  // Load ONLY the description from last quotation
+  // -------------------------------------
+  useEffect(() => {
+    if (!category) return;
+
+    // If user already typed something → don't overwrite
+    if (state.description) return;
+
+    const loadLastDescription = async () => {
+      try {
+        const res = await api.get(
+          `/quotations/category/${category}/description`
+        );
+
+        if (res.data.found && !description.trim()) {
+          setDescription(res.data.description);
+        }
+      } catch (err) {
+        console.error("Failed to load previous description:", err);
+      }
+    };
+
+    loadLastDescription();
+  }, [category]);
+
+  // -------------------------------------
+  // Next Button
   // -------------------------------------
   const handleNext = async () => {
     if (!category.trim() || !description.trim()) {
@@ -100,7 +130,7 @@ const ProductServices = () => {
       return;
     }
 
-    const payload: { productServices: ProductService[] } = {
+    const payload = {
       productServices: [
         {
           category: category.trim(),
@@ -112,10 +142,8 @@ const ProductServices = () => {
     };
 
     try {
-      // Save product & services section
       await api.put(`/quotations/${quotationId}/product-services`, payload);
 
-      // Navigate forward, persisting all data in state
       navigate("/financial-investment", {
         state: {
           ...state,
@@ -162,7 +190,10 @@ const ProductServices = () => {
               </label>
               <select
                 value={category}
-                onChange={(e) => setCategory(e.target.value)}
+                onChange={(e) => {
+                  setCategory(e.target.value);
+                  setDescription(""); // reset to allow auto-fill
+                }}
                 className="w-full border border-gray-300 rounded-md p-3 focus:ring focus:ring-slate-300 outline-none"
               >
                 <option value="">Select a category</option>

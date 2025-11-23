@@ -98,6 +98,34 @@ export const updateProductServices = async (req, res) => {
   }
 };
 
+/* GET LATEST DESCRIPTION BY CATEGORY */
+export const getLatestCategoryDescription = async (req, res) => {
+  try {
+    const { name } = req.params;
+
+    // Find latest quotation that used this category
+    const latest = await Quotation.findOne({
+      "productServices.category": name
+    })
+      .sort({ createdAt: -1 })
+      .lean();
+
+    if (!latest) {
+      return res.json({ found: false });
+    }
+
+    const ps = latest.productServices[0];
+
+    res.json({
+      found: true,
+      description: ps.description,
+    });
+  } catch (err) {
+    res.status(500).json({ found: false, message: err.message });
+  }
+};
+
+
 /* UPDATE FINANCIAL INVESTMENT */
 export const updateFinancialInvestment = async (req, res) => {
   try {

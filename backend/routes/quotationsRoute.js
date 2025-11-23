@@ -14,6 +14,7 @@ import {
   assignPDFTemplate,
   updateTerms,
   updateBankDetails,
+  getLatestCategoryDescription,
 } from "../controller/quotationController.js";
 
 const router = express.Router();
@@ -35,6 +36,8 @@ router.put("/:id/customer", updateCustomer);
 
 // PAGE 3
 router.put("/:id/product-services", updateProductServices);
+router.get("/category/:name/description", getLatestCategoryDescription);
+
 
 // PAGE 4
 router.put("/financial/:id", updateFinancialInvestment);

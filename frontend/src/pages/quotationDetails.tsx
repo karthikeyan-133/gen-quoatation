@@ -39,10 +39,14 @@ const QuotationDetails = () => {
   const [filtered, setFiltered] = useState<Quotation[]>([]);
   const [loading, setLoading] = useState<boolean>(true);
 
-  const [searchExecutive, setSearchExecutive] = useState<string>("");
   const [searchNumber, setSearchNumber] = useState<string>("");
+  const [searchCustomer, setSearchCustomer] = useState<string>("");
+  const [selectedExecutive, setSelectedExecutive] = useState<string>("");
+
   const [fromDate, setFromDate] = useState<string>("");
   const [toDate, setToDate] = useState<string>("");
+
+  const [executiveList, setExecutiveList] = useState<string[]>([]);
 
   const [selectedQuotation, setSelectedQuotation] = useState<Quotation | null>(
     null
@@ -56,8 +60,17 @@ const QuotationDetails = () => {
       setLoading(true);
       const res = await getQuotations(); // returns res.data
       const list: Quotation[] = res.data;
+
       setQuotations(list);
       setFiltered(list);
+
+      // Extract unique executives for dropdown
+      const execSet = new Set<string>();
+      list.forEach((q) => {
+        q.executives?.forEach((ex) => execSet.add(ex.name));
+      });
+
+      setExecutiveList([...execSet]);
     } catch (error) {
       console.error("Failed to load quotations", error);
     } finally {
@@ -84,12 +97,19 @@ const QuotationDetails = () => {
       );
     }
 
-    // Filter by Executive Name
-    if (searchExecutive.trim()) {
+    // Filter by Customer Name
+    if (searchCustomer.trim()) {
       data = data.filter((q) =>
-        q.executives?.some((ex) =>
-          ex.name.toLowerCase().includes(searchExecutive.toLowerCase().trim())
-        )
+        q.customer?.name
+          ?.toLowerCase()
+          .includes(searchCustomer.toLowerCase().trim())
+      );
+    }
+
+    // Filter by Executive (dropdown)
+    if (selectedExecutive.trim()) {
+      data = data.filter((q) =>
+        q.executives?.some((ex) => ex.name === selectedExecutive)
       );
     }
 
@@ -108,7 +128,14 @@ const QuotationDetails = () => {
     }
 
     setFiltered(data);
-  }, [searchNumber, searchExecutive, fromDate, toDate, quotations]);
+  }, [
+    searchNumber,
+    searchCustomer,
+    selectedExecutive,
+    fromDate,
+    toDate,
+    quotations,
+  ]);
 
   /* ---------------------------------------
       UI
@@ -129,7 +156,8 @@ const QuotationDetails = () => {
         <div className="bg-white shadow-lg rounded-lg p-6 border-l-4 border-teal-700">
           <h2 className="text-lg font-semibold mb-4 text-slate-700">Filters</h2>
 
-          <div className="grid md:grid-cols-4 gap-6">
+          <div className="grid md:grid-cols-5 gap-6">
+            {/* Quotation Number */}
             <div>
               <label className="block font-medium mb-2">Quotation Number</label>
               <input
@@ -141,17 +169,36 @@ const QuotationDetails = () => {
               />
             </div>
 
+            {/* Customer Name */}
             <div>
-              <label className="block font-medium mb-2">Executive Name</label>
+              <label className="block font-medium mb-2">Customer Name</label>
               <input
                 type="text"
-                value={searchExecutive}
-                onChange={(e) => setSearchExecutive(e.target.value)}
+                value={searchCustomer}
+                onChange={(e) => setSearchCustomer(e.target.value)}
                 className="w-full border rounded-md p-3"
-                placeholder="Search by executive..."
+                placeholder="Search customer..."
               />
             </div>
 
+            {/* Executive Dropdown */}
+            <div>
+              <label className="block font-medium mb-2">Executive</label>
+              <select
+                value={selectedExecutive}
+                onChange={(e) => setSelectedExecutive(e.target.value)}
+                className="w-full border rounded-md p-3"
+              >
+                <option value="">All Executives</option>
+                {executiveList.map((name, idx) => (
+                  <option key={idx} value={name}>
+                    {name}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* From Date */}
             <div>
               <label className="block font-medium mb-2">From Date</label>
               <input
@@ -162,6 +209,7 @@ const QuotationDetails = () => {
               />
             </div>
 
+            {/* To Date */}
             <div>
               <label className="block font-medium mb-2">To Date</label>
               <input

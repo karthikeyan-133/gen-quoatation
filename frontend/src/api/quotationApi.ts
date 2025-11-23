@@ -69,3 +69,7 @@ export const getQuotations = async () => (await api.get("/quotations")).data;
 /* DELETE */
 export const deleteQuotation = async (id: string) =>
   (await api.delete(`/quotations/${id}`)).data;
+
+/* ⭐ NEW: GET LATEST DESCRIPTION BY CATEGORY */
+export const getLatestDescriptionByCategory = async (category: string) =>
+  (await api.get(`/quotations/category/${category}/description`)).data;
