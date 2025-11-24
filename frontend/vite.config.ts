@@ -22,13 +22,14 @@ export default defineConfig({
   },
 
   server: {
+    port: 8098,
     proxy: {
       "/uploads": {
-        target: "http://localhost:5000",
+        target: "http://localhost:3016",
         changeOrigin: true,
       },
       "/api": {
-        target: "http://localhost:5000",
+        target: "http://localhost:3016",
         changeOrigin: true,
       },
     },

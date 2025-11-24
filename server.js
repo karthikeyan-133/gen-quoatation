@@ -14,7 +14,7 @@ import templateRoutes from "./routes/templateRoutes.js";
 dotenv.config();
 
 const app = express();
-const PORT = process.env.PORT || 5000;
+const PORT = process.env.PORT || 3016;
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -33,7 +33,7 @@ app.use(helmet());
 /* CORS */
 app.use(
   cors({
-    origin: process.env.CLIENT_URL || "http://localhost:5173",
+    origin: process.env.CLIENT_URL || "http://localhost:8098",
     credentials: true,
     methods: ["GET", "POST", "PUT", "DELETE"],
     exposedHeaders: ["Content-Length", "Accept-Ranges"],
@@ -73,7 +73,12 @@ app.use((err, req, res, next) => {
   });
 });
 
-/* START SERVER */
-app.listen(PORT, () =>
-  console.log(`🔥 Server running at: http://localhost:${PORT}`)
-);
+// Export the app for Vercel
+export default app;
+
+// Start server only if not in serverless environment
+if (process.env.NODE_ENV !== 'production') {
+  app.listen(PORT, () =>
+    console.log(`🔥 Server running at: http://localhost:${PORT}`)
+  );
+}

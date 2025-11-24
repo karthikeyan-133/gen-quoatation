@@ -6,16 +6,35 @@ import Quotation from "../models/quotation.js";
 --------------------------------------------*/
 export const getNextQuotationNumber = async (req, res) => {
   try {
-    const lastQuotation = await Quotation.findOne().sort({ createdAt: -1 });
-
-    let nextNumber = 1;
-
-    if (lastQuotation) {
-      const lastNum = parseInt(lastQuotation.quotationNumber.split("-")[1]);
-      if (!isNaN(lastNum)) nextNumber = lastNum + 1;
+    const now = new Date();
+    const month = now.toLocaleString('default', { month: 'short' }).toUpperCase();
+    const year = now.getFullYear();
+    
+    // Find the last quotation created this month/year
+    const startDate = new Date(now.getFullYear(), now.getMonth(), 1);
+    const endDate = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    
+    const lastQuotation = await Quotation
+      .find({
+        createdAt: {
+          $gte: startDate,
+          $lte: endDate
+        }
+      })
+      .sort({ createdAt: -1 })
+      .limit(1);
+    
+    let nextSequence = 649; // Start from 649 instead of 1
+    
+    if (lastQuotation.length > 0) {
+      const lastNumber = lastQuotation[0].quotationNumber;
+      const parts = lastNumber.split('-');
+      if (parts.length === 3 && parts[0] === month && parts[1] === year.toString()) {
+        nextSequence = parseInt(parts[2]) + 1;
+      }
     }
-
-    const formatted = `QT-${String(nextNumber).padStart(5, "0")}`;
+    
+    const formatted = `${month}-${year}-${String(nextSequence).padStart(4, "0")}`;
     res.json({ quotationNumber: formatted });
   } catch (error) {
     res.status(500).json({ message: error.message });
